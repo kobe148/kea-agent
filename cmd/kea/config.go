@@ -18,6 +18,7 @@ import (
 // offline setup. A configured but invalid file fails startup, never quietly
 // substituting synthetic evidence or silently sending data to another host.
 type RuntimeConfig struct {
+	Code         []FileBinding           `json:"code,omitempty"`
 	WebSocket    *SocketConfig           `json:"websocket,omitzero"`
 	Redis        *RedisConfig            `json:"redis,omitzero"`
 	Incidents    []skills.IncidentSample `json:"incidents,omitempty"`
@@ -164,6 +165,17 @@ func buildEngine(dir string) (agent.Engine, error) {
 		}
 		sources["websocket"] = "echo-" + sourceID(socket.URL)
 	}
-	e.Registry, err = skills.Catalog(sources, skills.Reconcile(amounts), kb, metrics, incident, skills.Redis(redisRead), skills.WebSocket(socketRead))
+	code := skills.SampleCode()
+	if cfg.Code != nil {
+		code, err = loadArtifacts(dir, ".go", cfg.Code)
+		if err != nil {
+			return e, err
+		}
+	}
+	review, err := skills.CodeReview(code)
+	if err != nil {
+		return e, err
+	}
+	e.Registry, err = skills.Catalog(sources, skills.Reconcile(amounts), kb, metrics, incident, skills.Redis(redisRead), skills.WebSocket(socketRead), review)
 	return e, err
 }

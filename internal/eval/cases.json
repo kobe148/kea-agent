@@ -398,5 +398,35 @@
     "check": {
       "echo_rtt.samples_us": "2000,2700,160000,2300,1900"
     }
+  },
+  {
+    "name": "loop",
+    "input": {
+      "skill": "code_review",
+      "ref": "batch"
+    },
+    "status": "review",
+    "reason": "defer_in_loop",
+    "paths": [
+      "go_review"
+    ],
+    "check": {
+      "go_review.first_line": "4"
+    }
+  },
+  {
+    "name": "loop-func",
+    "input": {
+      "skill": "code_review",
+      "ref": "scoped"
+    },
+    "status": "done",
+    "reason": "rule_clear",
+    "paths": [
+      "go_review"
+    ],
+    "check": {
+      "go_review.findings": "0"
+    }
   }
 ]
