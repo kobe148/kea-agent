@@ -31,6 +31,82 @@ flowchart TD
 - 任务结果从证据重建。摘要可以丢弃，已确认参数与原始核对字段不能依赖摘要。历史回放不调用模型或外部工具。摘要和工具响应都按非可信数据处理。
 - 事件按任务有序。慢消费者按游标追赶。记录步骤、尝试、耗时、预算与错误分类，避免在日志或指标标签里写入请求原文、个人凭据、原始提示或模型推理内容。
 
+## 包与扩展点
+
+| 入口 | 谁决定行为 | 不能交给它的权限 |
+| --- | --- | --- |
+| [cmd/kea](../cmd/kea/config.go) | 运营者把本地数据、模型路由和工具实现绑定到服务 | 不接收任意脚本或用户提供的目标地址 |
+| [agent](../agent/engine.go) | 每次调用 `Advance` 只执行一步。`Run` 串起本地循环 | 不管理令牌、数据库或工作线程 |
+| [skills](../skills/manifest.go) | 每个技能用确定性决策和版本化清单控制角色、工具与结束条件 | 模型和工具不能宣告任务已经完成 |
+| [gateway](../gateway/router.go) | 模型超时、速率、候选路由、费用记录，MCP 会话边界 | 不决定用户能读哪些对象 |
+| [adapters](../adapters) | 对固定目标进行只读 Redis 诊断和专用 WebSocket 回显采样 | 不执行自由格式的命令 |
+| [internal/control](../internal/control) | 权限快照、幂等、租约、任务证据、审批和事务 | 不在事务里等外部模型或服务 |
+| [internal/httpapi](../internal/httpapi/server.go) | 限制输入和并发，按主体查询进度及 SSE | 不把底层错误原文返回客户端 |
+| [sandbox](../sandbox/compare.go) | 固定 Wasm 函数在单次解释器内运行 | 没有宿主导入、文件、网络或任意模块上传 |
+| [internal/eval](../internal/eval/eval.go) | 在全新数据库中按外部标签核对路径和效果 | 不加载用户日常运行目录 |
+
+## 任务状态与执行代次
+
+```mermaid
+stateDiagram-v2
+    [*] --> waiting: 参数缺失
+    [*] --> ready: 输入完整
+    waiting --> ready: 补齐参数
+    ready --> ready: 提交有效回执
+    ready --> review: 证据矛盾或超限
+    ready --> approval: 提议建单
+    ready --> done: 证据满足规则
+    approval --> done: 审批通过并提交工单
+    approval --> review: 拒绝或过期
+    waiting --> review: 过期
+    waiting --> cancelled
+    ready --> cancelled
+    approval --> cancelled
+```
+
+执行者只持有 `ready` 任务的一次短租约。没有额外的 `running` 状态需要人工复位。`version` 在补问、步骤提交、停止和审批时更新。`attempt` 在领取时更新。执行者崩溃后，版本可能不变，尝试代次一定变化。因此两者都要核对。
+
+```mermaid
+sequenceDiagram
+    participant C as 客户端
+    participant DB as SQLite
+    participant A as 执行者 A
+    participant B as 执行者 B
+    participant P as 模型或只读工具
+    C->>DB: 受理请求及幂等键
+    A->>DB: 领取 v1/a1 和预留预算
+    A->>P: 请求动作
+    Note over A: 阻塞或崩溃
+    Note over DB: 租约到期
+    B->>DB: 接手 v1/a2 和再次预留
+    B->>P: 请求动作并读取
+    P-->>B: 结构化回执
+    B->>DB: 验证回执、版本和代次，提交 v2
+    A-->>DB: 尝试提交 v1/a1
+    DB-->>A: 拒绝失效代次
+    C->>DB: 从上次 seq 继续读取轨迹
+```
+
+事务边界见 [worker.go](../internal/control/worker.go)。单条读请求可能被发出多次。工单是单独的写入入口，唯一约束、审批记录、任务状态和事件在同一数据库内提交。对外部系统的恰好一次交付仍需下游提供幂等和对账接口。
+
+## 存储中可以依赖什么
+
+| 表 | 关键不变量 |
+| --- | --- |
+| `runs` | `tenant + actor + idem` 唯一。请求指纹基于原始业务字段计算，先查重再读取历史和分配额度 |
+| `turns` | 租户、用户、技能、对象、线程五项匹配。按提交顺序截取历史，不按执行完成的先后覆盖用户更正 |
+| `events / trace_heads` | 每个任务一条连续序列。事件顺序、尝试、版本和原始事件字节参与链式校验。新步骤绑定具体回执 |
+| `dispatch / reservations / daily` | 最近分配顺序、每任务累积预留、每租户 UTC 日额度。预算和领取共享一个事务 |
+| `approvals / tickets` | 每任务一条审批结果、至多一张工单。重试须匹配同一审核人和同一张票 |
+
+工作池选取最久未分配且仍有可用额度的租户，再选其最早等待的步骤。高负载下，模型路由、外部调用、SQLite 单写者和 SSE 读取都可能成为瓶颈。先记录排队、模型与工具耗时，再决定是否需要拆服务。单库中多个进程必须使用一致的权限、版本和限额配置。
+
+## 用故障排查理解多 Agent
+
+[incident](../skills/incident.go) 的调度器维护父任务，信号分析和变更调查是两个独立的角色。它们各有工具清单、最多两次读取、独立指令和可替换的 Provider。每个角色只能看到自己的动作历史，交接消息只传经过规则提炼的信号。只有一个合法动作时直接执行。每次完成读取后都回到父任务并持久化。这是有界、串行的协作模式。并行分支合并、跨进程协作和开放式角色招募不在当前范围。
+
+同一窗口的输入快照发生变更时，停止新的读取及旧审批。基于旧回执的历史轨迹仍可复核。知识库有单独的内容撤回要求，原段落被替换或删除后不会继续展示原文。详见 [操作与排障](operations.md)。
+
 ## 演进决策
 
 | 决策 | 选择依据 | 重新评估条件 |

@@ -1,6 +1,6 @@
 # 路线与验收
 
-路线图描述目标。合并一项能力时，同时提供可执行例子、失败场景和已知限制。在有企业授权的测试环境复验之前，所有业务数字都属于示例。
+七个阶段均有可运行的首版与失败用例。当前验收范围是单机、受控工具与模拟业务，后续按企业真实契约和试点结果扩展。每个阶段的交付和后续工作分别列在下表。
 
 ## 一条问题走完七个阶段
 
@@ -16,6 +16,20 @@
 | 6. 回归与观测 | 有序事件、耗时与用量、回放、自动评分 | 篡改证据、错判根因、漏步骤、断线后重放、错误统计分母 |
 | 7. 受控协作 | 多角色协作、人工授权、受限计算 | 自我审批、过期或重放审批、重复副作用、计算超时 |
 | 企业接入 | 真实数据契约、身份、凭据、运维和试点 | 与业务人员逐条核对结果，小流量验证，确认回滚和成本后再扩大范围 |
+
+## 从提交记录学习
+
+按顺序阅读各阶段的第一个完整切片。后续修复集中在证据绑定、数据更正、进程中断与入口限流。建议在最新代码运行验收，旧提交用于比较设计如何演进。
+
+| 阶段 | 代表提交 | 下一步需要的数据或能力 |
+| --- | --- | --- |
+| 1 | [循环与工具](https://github.com/kobe148/kea-agent/commit/73b3971f9af69da39d63f2afa2a6ece520179ee2) · [对账 CLI](https://github.com/kobe148/kea-agent/commit/2ecf0ffaa84e81afcca8cd0be377b773cde6d804) · [模型协议](https://github.com/kobe148/kea-agent/commit/1e8743b719f825aabf9772cc33682f771cfd6f90) | 比较固定路径和模型路径在真实请求分布上的收益 |
+| 2 | [任务恢复](https://github.com/kobe148/kea-agent/commit/addbe7d3ffeb6e6daa34d64b7f72f96f8f8bccab) · [受控 HTTP](https://github.com/kobe148/kea-agent/commit/08124ae1693cb0b3d8882d4f3fb7b103a7cff96b) | 企业身份、统一授权、凭据托管、备份演练 |
+| 3 | [记忆压缩](https://github.com/kobe148/kea-agent/commit/6c3593e64d2fa955d1f80c0983e5b1f469a0f0a9) · [知识检索](https://github.com/kobe148/kea-agent/commit/174a661f42a1f45b07370b4c76d6460db341c6a6) | 真实文档权限、同义词和召回评测，按需引入稠密检索 |
+| 4 | [模型路由](https://github.com/kobe148/kea-agent/commit/0bf88e87b9c42ffe845bf4cc9b10708ab2d1a1f4) · [MCP](https://github.com/kobe148/kea-agent/commit/87605593dcfe51739c45dffb5cb2e02f50fcc204) · [技能清单](https://github.com/kobe148/kea-agent/commit/b9a00c12ebfc67c89718f4880a9a3b916caca6fe) | 上游契约回归、独立服务账号与出网白名单 |
+| 5 | [调度与预算](https://github.com/kobe148/kea-agent/commit/0570675f8ab086f5428a7fb87a8fedbe5f77f4b9) · [压测](https://github.com/kobe148/kea-agent/commit/067aa018833f23933f71dbff8961739a2389a8fd) | 多租户长期负载、故障注入、供应商实付对账 |
+| 6 | [轨迹回放](https://github.com/kobe148/kea-agent/commit/16e91d720b56e29b59ac8536e059b39deef788c3) · [自动评测](https://github.com/kobe148/kea-agent/commit/f179bb848af74ee387885094bc754a6287765366) | 人工盲评、错误分群、线上告警与发布门禁 |
+| 7 | [受限计算](https://github.com/kobe148/kea-agent/commit/4cd33337e19516b2835747a3bfb706e22795ab75) · [角色交接](https://github.com/kobe148/kea-agent/commit/fa292af67df63e4cb8bf5a6c6ee4c0ea3f334162) · [审批落单](https://github.com/kobe148/kea-agent/commit/41694aac0f4b63f194849c4e69faa287fd06a69e) | 真实审批人和业务副作用对账，按威胁模型决定是否引入隔离执行服务 |
 
 ## 同一底座上的八个方向
 
