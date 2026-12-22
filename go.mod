@@ -3,6 +3,7 @@ module github.com/kobe148/kea-agent
 go 1.27.5
 
 require (
+	github.com/coder/websocket v1.8.17
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/tetratelabs/wazero v1.12.0

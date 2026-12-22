@@ -1,0 +1,6 @@
+{
+  "name":"websocket",
+  "edition":"1",
+  "description":"Measure five bounded WebSocket echo round trips.",
+  "roles":{"latency_analyst":["echo_rtt"]}
+}

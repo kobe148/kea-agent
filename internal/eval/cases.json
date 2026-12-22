@@ -371,5 +371,32 @@
     "check": {
       "cluster_view.assigned": "16383"
     }
+  },
+  {
+    "name": "ws-fast",
+    "input": {
+      "skill": "websocket",
+      "ref": "echo"
+    },
+    "status": "done",
+    "reason": "echo_within_target",
+    "paths": [
+      "echo_rtt"
+    ]
+  },
+  {
+    "name": "ws-slow",
+    "input": {
+      "skill": "websocket",
+      "ref": "slow-echo"
+    },
+    "status": "review",
+    "reason": "slow_echo",
+    "paths": [
+      "echo_rtt"
+    ],
+    "check": {
+      "echo_rtt.samples_us": "2000,2700,160000,2300,1900"
+    }
   }
 ]

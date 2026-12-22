@@ -18,6 +18,7 @@ import (
 // offline setup. A configured but invalid file fails startup, never quietly
 // substituting synthetic evidence or silently sending data to another host.
 type RuntimeConfig struct {
+	WebSocket    *SocketConfig           `json:"websocket,omitzero"`
 	Redis        *RedisConfig            `json:"redis,omitzero"`
 	Incidents    []skills.IncidentSample `json:"incidents,omitempty"`
 	Metrics      []skills.DailyPair      `json:"metrics,omitempty"`
@@ -25,6 +26,12 @@ type RuntimeConfig struct {
 	RuleFallback bool                    `json:"rule_fallback,omitzero"`
 	Amounts      *Endpoint               `json:"amounts_mcp,omitzero"`
 	Documents    []skills.Document       `json:"documents,omitempty"`
+}
+
+type SocketConfig struct {
+	Endpoint
+	Tenant string `json:"tenant"`
+	Ref    string `json:"ref"`
 }
 
 type RedisConfig struct {
@@ -145,6 +152,18 @@ func buildEngine(dir string) (agent.Engine, error) {
 		}
 		sources["redis"] = "node-" + sourceID(node.Address)
 	}
-	e.Registry, err = skills.Catalog(sources, skills.Reconcile(amounts), kb, metrics, incident, skills.Redis(redisRead))
+	socketRead := skills.SampleSocket
+	if socket := cfg.WebSocket; socket != nil {
+		token, err := socket.secret()
+		if err != nil {
+			return e, err
+		}
+		socketRead, err = adapters.EchoEndpoint(socket.Tenant, socket.Ref, socket.URL, token)
+		if err != nil {
+			return e, err
+		}
+		sources["websocket"] = "echo-" + sourceID(socket.URL)
+	}
+	e.Registry, err = skills.Catalog(sources, skills.Reconcile(amounts), kb, metrics, incident, skills.Redis(redisRead), skills.WebSocket(socketRead))
 	return e, err
 }
