@@ -253,3 +253,42 @@ func TestDatabaseConnectionSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestAdapterPanicStopsOnlyOneTask(t *testing.T) {
+	for _, at := range []string{"planner", "reader"} {
+		t.Run(at, func(t *testing.T) {
+			first := true
+			l := newLab(t, func(ctx context.Context, q agent.Query) (agent.Fact, error) {
+				if at == "reader" && first {
+					first = false
+					panic("private upstream body")
+				}
+				return skills.SampleAmounts(ctx, q)
+			})
+			l.s.engine.Fallback = true
+			l.s.engine.Provider = agent.ProviderFunc(func(context.Context, agent.Prompt) (agent.Choice, error) {
+				if at == "planner" && first {
+					first = false
+					panic("private upstream body")
+				}
+				return agent.Choice{Tool: "api", Attempts: 1}, nil
+			})
+			bad := l.submit(t, "first", full())
+			l.drain(t)
+			tr, err := l.s.Replay(t.Context(), l.p, bad.Task.ID)
+			if err != nil || tr.Decision.Status != agent.Review || tr.Decision.Reason != "adapter_panic" ||
+				tr.Meter.Fallbacks != 0 || (tr.Meter.Unsettled == 1) != (at == "planner") {
+				t.Fatal(tr, err)
+			}
+			var leaked int
+			if err := l.s.db.QueryRow("SELECT count(*) FROM events WHERE instr(event,'private upstream body')>0").Scan(&leaked); err != nil || leaked != 0 {
+				t.Fatal("exception contents entered trace", err)
+			}
+			next := l.submit(t, "second", full())
+			l.drain(t)
+			if l.get(t, next.Task.ID).Next.Status != agent.Done {
+				t.Fatal("next task did not recover")
+			}
+		})
+	}
+}

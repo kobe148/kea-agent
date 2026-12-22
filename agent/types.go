@@ -192,14 +192,15 @@ const MaxSteps = 12
 const defaultTimeout = 5 * time.Second
 
 var (
-	ErrInput       = errors.New("invalid input")
-	ErrEvidence    = errors.New("invalid evidence")
-	ErrChanged     = errors.New("source revision changed")
-	ErrPolicy      = errors.New("invalid policy")
-	ErrDenied      = errors.New("access denied")
-	ErrProvider    = errors.New("invalid provider response")
-	ErrUnavailable = errors.New("tool unavailable")
-	ErrLimit       = errors.New("limit reached")
+	ErrInput        = errors.New("invalid input")
+	ErrEvidence     = errors.New("invalid evidence")
+	ErrChanged      = errors.New("source revision changed")
+	ErrPolicy       = errors.New("invalid policy")
+	ErrDenied       = errors.New("access denied")
+	ErrAdapterPanic = errors.New("adapter panicked")
+	ErrProvider     = errors.New("invalid provider response")
+	ErrUnavailable  = errors.New("tool unavailable")
+	ErrLimit        = errors.New("limit reached")
 )
 
 // Code deliberately maps errors to a closed vocabulary for traces and HTTP.
@@ -221,6 +222,8 @@ func Code(err error) string {
 		return "source_changed"
 	case errors.Is(err, ErrPolicy):
 		return "invalid_policy"
+	case errors.Is(err, ErrAdapterPanic):
+		return "adapter_panic"
 	case errors.Is(err, ErrProvider):
 		return "provider_error"
 	case errors.Is(err, ErrLimit):

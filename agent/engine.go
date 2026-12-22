@@ -36,6 +36,19 @@ func (e Engine) authorize(ctx context.Context, q Query) error {
 	return nil
 }
 
+// invoke confines ordinary panics to a synchronous planner or reader call.
+// Never log the recovered value: adapter exceptions may contain raw responses
+// or credentials. This does not isolate goroutines or untrusted native code.
+// Policy, authorization, database and stream bugs are deliberately not caught.
+func invoke[T any](call func() (T, error)) (value T, err error) {
+	defer func() {
+		if recover() != nil {
+			err = ErrAdapterPanic
+		}
+	}()
+	return call()
+}
+
 // choose makes the safe path independent of the model. The provider may see
 // only allowed names and bounded, structured history. Its reply
 // is a proposal and cannot change the workflow or grant authority.
@@ -51,7 +64,7 @@ func (e Engine) choose(ctx context.Context, t Task, d Decision) (Choice, string,
 	if err != nil {
 		return Choice{}, "", err
 	}
-	c, err := e.Provider.Choose(ctx, p)
+	c, err := invoke(func() (Choice, error) { return e.Provider.Choose(ctx, p) })
 	if ctx.Err() != nil {
 		return Choice{}, "", ctx.Err()
 	}
@@ -144,6 +157,11 @@ func (e Engine) Advance(ctx context.Context, t Task, emit Emit) (Transition, err
 	start := time.Now()
 	e.Provider = e.planner(t, d)
 	c, by, planErr := e.choose(ctx, delegated, action)
+	if errors.Is(planErr, ErrAdapterPanic) {
+		// We have no plan receipt. Keep the durable reservation unsettled
+		// so cost reconciliation can see the interrupted external call.
+		return Transition{}, planErr
+	}
 	if !c.validUsage() {
 		return Transition{}, ErrProvider
 	}
@@ -167,7 +185,7 @@ func (e Engine) Advance(ctx context.Context, t Task, emit Emit) (Transition, err
 		return Transition{}, err
 	}
 	start = time.Now()
-	fact, readErr := e.Registry.tools[c.Tool].Read(ctx, q)
+	fact, readErr := invoke(func() (Fact, error) { return e.Registry.tools[c.Tool].Read(ctx, q) })
 	ms := time.Since(start).Milliseconds()
 	// Replay validates the receipt against all legal actions. Also bind it
 	// to the actual invocation: another allowed source is still the wrong one.
