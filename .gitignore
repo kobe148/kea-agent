@@ -1,0 +1,14 @@
+/bin/
+/var/
+.env
+.env.*
+*.sqlite*
+*.db
+*.db-*
+*.test
+*.out
+*.local.json
+*.log
+.DS_Store
+.idea/
+.vscode/
