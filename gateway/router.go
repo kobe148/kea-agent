@@ -14,12 +14,21 @@ import (
 // request rate. A full upstream rejects immediately rather than adding a
 // second, unbounded queue underneath the task scheduler.
 type Route struct {
+	Price     *Price
 	Provider  agent.Provider
 	Parallel  int
 	PerSecond int
 }
 
+// Price specifies operator-supplied nano-USD per token. A nil rate makes
+// the estimate unknown, while explicit zeroes denote an unmetered route.
+type Price struct {
+	Input  int64 `json:"input_nano_usd"`
+	Output int64 `json:"output_nano_usd"`
+}
+
 type upstream struct {
+	price    *Price
 	provider agent.Provider
 	slots    chan struct{}
 	rate     *rate.Limiter
@@ -38,7 +47,13 @@ func NewRouter(routes ...Route) (*Router, error) {
 		if c.Provider == nil || c.Parallel < 1 || c.Parallel > 128 || c.PerSecond < 1 || c.PerSecond > 10000 {
 			return nil, agent.ErrPolicy
 		}
-		r.routes = append(r.routes, upstream{provider: c.Provider, slots: make(chan struct{}, c.Parallel),
+		if v := c.Price; v != nil {
+			if v.Input < 0 || v.Output < 0 || v.Input > 1e9 || v.Output > 1e9 {
+				return nil, agent.ErrPolicy
+			}
+			c.Price = new(*v)
+		}
+		r.routes = append(r.routes, upstream{price: c.Price, provider: c.Provider, slots: make(chan struct{}, c.Parallel),
 			rate: rate.NewLimiter(rate.Limit(c.PerSecond), min(c.Parallel, c.PerSecond))})
 	}
 	return r, nil
@@ -76,13 +91,22 @@ func (r *Router) Choose(ctx context.Context, p agent.Prompt) (agent.Choice, erro
 		// A provider may not mutate the original candidates seen by the next route.
 		request := p
 		request.Allowed = slices.Clone(p.Allowed)
+		started := time.Now()
 		c, err := route.call(ctx, request)
 		total.Attempts += c.Attempts
 		if c.Attempts > 0 {
 			total.Model = c.Model
 		}
-		if c.InputTokens < 0 || c.OutputTokens < 0 || c.InputTokens > 1<<24 || c.OutputTokens > 1<<24 {
+		if len(c.Model) > 128 || c.InputTokens < 0 || c.OutputTokens < 0 || c.InputTokens > 1<<24 || c.OutputTokens > 1<<24 {
 			return total, agent.ErrProvider
+		}
+		if c.Attempts > 0 {
+			call := agent.ModelCall{Model: c.Model, Code: agent.Code(err), Millis: time.Since(started).Milliseconds(), InputTokens: c.InputTokens, OutputTokens: c.OutputTokens}
+			// Do not infer a zero bill from a timeout or an absent usage envelope.
+			if price := route.price; price != nil && c.InputTokens > 0 && c.OutputTokens > 0 {
+				call.Estimated = new(price.Input*c.InputTokens + price.Output*c.OutputTokens)
+			}
+			total.Calls = append(total.Calls, call)
 		}
 		total.InputTokens += c.InputTokens
 		total.OutputTokens += c.OutputTokens

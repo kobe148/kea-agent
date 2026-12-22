@@ -29,6 +29,7 @@ type Endpoint struct {
 }
 
 type ModelRoute struct {
+	Price *gateway.Price `json:"price,omitzero"`
 	Endpoint
 	Model     string `json:"model"`
 	Parallel  int    `json:"parallel"`
@@ -72,7 +73,7 @@ func buildEngine(dir string) (agent.Engine, error) {
 			if err != nil {
 				return e, err
 			}
-			routes = append(routes, gateway.Route{Provider: chat, Parallel: spec.Parallel, PerSecond: spec.PerSecond})
+			routes = append(routes, gateway.Route{Price: spec.Price, Provider: chat, Parallel: spec.Parallel, PerSecond: spec.PerSecond})
 		}
 		e.Provider, err = gateway.NewRouter(routes...)
 		if err != nil {

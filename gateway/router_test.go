@@ -29,7 +29,7 @@ func TestOrderedFailover(t *testing.T) {
 			}
 			return agent.Choice{Tool: "api", Model: "second", InputTokens: 12}, nil
 		})
-		r, err := NewRouter(Route{a, 1, 10}, Route{b, 1, 10})
+		r, err := NewRouter(Route{Provider: a, Parallel: 1, PerSecond: 10}, Route{Provider: b, Parallel: 1, PerSecond: 10})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -57,7 +57,7 @@ func TestRouterSaturation(t *testing.T) {
 			return agent.Choice{}, ctx.Err()
 		}
 	})
-	r, err := NewRouter(Route{a, 1, 1})
+	r, err := NewRouter(Route{Provider: a, Parallel: 1, PerSecond: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,5 +71,23 @@ func TestRouterSaturation(t *testing.T) {
 	close(release)
 	if err := <-result; err != nil {
 		t.Fatal(err)
+	}
+}
+func TestPerAttemptPrice(t *testing.T) {
+	first := agent.ProviderFunc(func(context.Context, agent.Prompt) (agent.Choice, error) {
+		return agent.Choice{Model: "m1"}, agent.ErrUnavailable
+	})
+	next := agent.ProviderFunc(func(context.Context, agent.Prompt) (agent.Choice, error) {
+		return agent.Choice{Model: "m2", Tool: "api", InputTokens: 13, OutputTokens: 2}, nil
+	})
+	price := &Price{Input: 1000, Output: 4000}
+	r, err := NewRouter(Route{Price: price, Provider: first, Parallel: 1, PerSecond: 10}, Route{Price: price, Provider: next, Parallel: 1, PerSecond: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	price.Output = 1 // startup config cannot mutate a live rate
+	c, err := r.Choose(t.Context(), prompt)
+	if err != nil || len(c.Calls) != 2 || c.Calls[0].Estimated != nil || c.Calls[1].Estimated == nil || *c.Calls[1].Estimated != 21000 {
+		t.Fatal(c, err)
 	}
 }

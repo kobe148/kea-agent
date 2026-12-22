@@ -118,12 +118,24 @@ type Prompt struct {
 	Earlier map[string]int `json:"earlier,omitempty"`
 }
 
+// ModelCall records one route attempt. A missing cost means usage or a rate
+// was not available. The unit is one billionth of a US dollar.
+type ModelCall struct {
+	Model        string `json:"model"`
+	Code         string `json:"code,omitempty"`
+	Millis       int64  `json:"elapsed_ms"`
+	InputTokens  int64  `json:"input_tokens"`
+	OutputTokens int64  `json:"output_tokens"`
+	Estimated    *int64 `json:"estimated_nano_usd,omitzero"`
+}
+
 // Choice can name one tool only. Reported usage may be unknown on errors.
 type Choice struct {
 	Tool                      string
 	Model                     string
 	InputTokens, OutputTokens int64
 	Attempts                  int
+	Calls                     []ModelCall
 }
 
 type Provider interface {
@@ -138,18 +150,19 @@ func (f ProviderFunc) Choose(ctx context.Context, p Prompt) (Choice, error) { re
 // Event carries trace metadata only. Persisted events must never include
 // provider error bodies, private prompts, credentials or unfiltered results.
 type Event struct {
-	Units        int64  `json:"reserved_units,omitzero"`
-	Kind         string `json:"kind"`
-	Step         int    `json:"step,omitzero"`
-	Role         string `json:"role,omitempty"`
-	Tool         string `json:"tool,omitempty"`
-	By           string `json:"by,omitempty"`
-	Code         string `json:"code,omitempty"`
-	Millis       int64  `json:"elapsed_ms,omitzero"`
-	Model        string `json:"model,omitempty"`
-	InputTokens  int64  `json:"input_tokens,omitzero"`
-	OutputTokens int64  `json:"output_tokens,omitzero"`
-	Attempts     int    `json:"attempts,omitzero"`
+	Calls        []ModelCall `json:"model_calls,omitempty"`
+	Units        int64       `json:"reserved_units,omitzero"`
+	Kind         string      `json:"kind"`
+	Step         int         `json:"step,omitzero"`
+	Role         string      `json:"role,omitempty"`
+	Tool         string      `json:"tool,omitempty"`
+	By           string      `json:"by,omitempty"`
+	Code         string      `json:"code,omitempty"`
+	Millis       int64       `json:"elapsed_ms,omitzero"`
+	Model        string      `json:"model,omitempty"`
+	InputTokens  int64       `json:"input_tokens,omitzero"`
+	OutputTokens int64       `json:"output_tokens,omitzero"`
+	Attempts     int         `json:"attempts,omitzero"`
 }
 
 // Emit is a cancellable, ordered sink. Returning an error prevents the next

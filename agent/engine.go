@@ -53,14 +53,16 @@ func (e Engine) choose(ctx context.Context, t Task, d Decision) (Choice, string,
 	}
 	if err != nil {
 		if !e.Fallback || !errors.Is(err, ErrUnavailable) {
-			return Choice{}, "", err
+			c.Tool = ""
+			return c, "", err
 		}
 		// Keep billed usage from a failed route, but ignore its proposed action.
 		c.Tool = first.Tool
 		return c, "fallback", nil
 	}
 	if !slices.Contains(d.Options, c.Tool) {
-		return Choice{}, "", ErrProvider
+		c.Tool = ""
+		return c, "", ErrProvider
 	}
 	return c, "model", nil
 }
@@ -105,15 +107,21 @@ func (e Engine) Advance(ctx context.Context, t Task, emit Emit) (Transition, err
 		return Transition{}, err
 	}
 	start := time.Now()
-	c, by, err := e.choose(ctx, t, d)
-	if err != nil {
-		return Transition{}, err
-	}
-	if c.Attempts < 0 || c.InputTokens < 0 || c.OutputTokens < 0 || len(c.Model) > 128 {
+	c, by, planErr := e.choose(ctx, t, d)
+	if c.Attempts < 0 || len(c.Calls) > 2 || c.InputTokens < 0 || c.OutputTokens < 0 || len(c.Model) > 128 {
 		return Transition{}, ErrProvider
 	}
-	if err = send(Event{Kind: "plan.completed", By: by, Tool: c.Tool, Model: c.Model, InputTokens: c.InputTokens, OutputTokens: c.OutputTokens, Attempts: c.Attempts, Millis: time.Since(start).Milliseconds()}); err != nil {
+	plan := Event{Kind: "plan.completed", Calls: c.Calls, By: by, Tool: c.Tool, Model: c.Model, InputTokens: c.InputTokens, OutputTokens: c.OutputTokens, Attempts: c.Attempts, Millis: time.Since(start).Milliseconds()}
+	if planErr != nil {
+		plan.Kind = "plan.failed"
+		plan.Code = Code(planErr)
+		plan.Tool = ""
+	}
+	if err = send(plan); err != nil {
 		return Transition{}, err
+	}
+	if planErr != nil {
+		return Transition{}, planErr
 	}
 	q := query(t, d, c.Tool)
 	if err = send(Event{Kind: "tool.started", Tool: c.Tool}); err != nil {
