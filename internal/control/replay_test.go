@@ -32,7 +32,7 @@ func TestReplayOfflineIncludesInterruptedLease(t *testing.T) {
 	l.drain(t)
 	tr, err := l.s.Replay(ctx, l.p, run.Task.ID)
 	if err != nil || len(tr.Spans) != 4 || tr.Spans[0].State != "superseded" || tr.Spans[1].State != "committed" ||
-		tr.Decision.Reason != "page_api_gap" || tr.Meter.Estimate != 44 || tr.Meter.Unpriced != 1 || tr.Meter.Attempts != 2 {
+		tr.Decision.Reason != "page_api_gap" || tr.Meter.Estimate != 44 || tr.Meter.Unsettled != 1 || tr.Meter.Unpriced != 1 || tr.Meter.Attempts != 2 {
 		t.Fatal(tr, err)
 	}
 	if reads != 3 || plans != 1 {

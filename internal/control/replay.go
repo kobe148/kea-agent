@@ -14,6 +14,9 @@ import (
 // Meter separates observed token counts from the priced subset. Unknown
 // charges must not be silently included in a zero-cost success statistic.
 type Meter struct {
+	// Unsettled counts precharged plans for which no model outcome was observed.
+	// The process might have died before or after the external request.
+	Unsettled int   `json:"unsettled_plans"`
 	Attempts  int   `json:"model_attempts"`
 	Input     int64 `json:"input_tokens"`
 	Output    int64 `json:"output_tokens"`
@@ -49,6 +52,7 @@ func (m *Meter) add(ev agent.Event) error {
 // Span is one lease attempt, including incomplete attempts followed by a
 // retry. TraceID is the task ID and the span ID is unique within that task.
 type Span struct {
+	Units  int64         `json:"reserved_units"`
 	ID     int64         `json:"span_id"`
 	Step   int           `json:"step"`
 	Start  int64         `json:"started_ms"`
@@ -146,7 +150,7 @@ func readTrace(ctx context.Context, tx *sql.Tx, r Run) (Trace, error) {
 			if current != nil {
 				current.State = "superseded"
 			}
-			tr.Spans = append(tr.Spans, Span{ID: rec.Attempt, Step: ev.Step, Start: rec.At, State: "incomplete"})
+			tr.Spans = append(tr.Spans, Span{Units: ev.Units, ID: rec.Attempt, Step: ev.Step, Start: rec.At, State: "incomplete"})
 			current = &tr.Spans[len(tr.Spans)-1]
 			reserved += ev.Units
 		case "step.committed":
@@ -177,6 +181,11 @@ func readTrace(ctx context.Context, tx *sql.Tx, r Run) (Trace, error) {
 	if tr.Checksum != head || tr.Entries != count || version != r.Version || int64(len(tr.Spans)) != r.Attempts ||
 		reserved != r.Units || committed != len(r.Task.Steps) {
 		return Trace{}, ErrCorrupt
+	}
+	for _, span := range tr.Spans {
+		if span.Units > 1 && !slices.ContainsFunc(span.Events, func(ev agent.Event) bool { return ev.Kind == "plan.completed" || ev.Kind == "plan.failed" }) {
+			tr.Meter.Unsettled++
+		}
 	}
 	return tr, nil
 }
@@ -252,6 +261,7 @@ func (s *Service) Metrics(ctx context.Context, p Principal) (Metrics, error) {
 				m.Reasons[r.Next.Reason]++
 			}
 			m.Units += r.Units
+			m.Meter.Unsettled += tr.Meter.Unsettled
 			for _, span := range tr.Spans {
 				for _, ev := range span.Events {
 					if err := m.Meter.add(ev); err != nil {
