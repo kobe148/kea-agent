@@ -75,3 +75,11 @@ func TestFailClosedConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestOfflineEvaluation(t *testing.T) {
+	for _, args := range [][]string{nil, {"-reverse"}} {
+		if err := evaluate(t.Context(), args); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

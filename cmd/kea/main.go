@@ -29,11 +29,13 @@ func run(ctx context.Context, args []string) error {
 	}
 	if len(args) > 0 {
 		switch args[0] {
+		case "eval":
+			return evaluate(ctx, args[1:])
 		case "init", "serve", "step":
 			return service(ctx, args)
 		}
 	}
-	return fmt.Errorf("usage: kea demo | init | serve | step")
+	return fmt.Errorf("usage: kea demo | init | serve | step | eval")
 }
 
 func printJSON(v any) error {
