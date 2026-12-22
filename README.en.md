@@ -54,4 +54,4 @@ Initialize once. Keep `var` private. It contains credentials and a local SQLite 
 
 This version targets local development and controlled single-host pilots. A successful vote creates one local ticket. The Wasm interpreter only runs a pinned comparison function. Enterprise identity, live data contracts, distributed scheduling, arbitrary code isolation and production capacity require separate validation. See the [seven-stage roadmap](docs/roadmap.md) and [contributing guide](CONTRIBUTING.md).
 
-Licensed under [Apache-2.0](LICENSE). The design draws inspiration from [Pi](https://pi.dev/) and [pigo](https://github.com/smallnest/pigo). Kea is an independent implementation. [Mascot and prompt](docs/assets/README.md).
+Kea is an independent implementation licensed under [Apache-2.0](LICENSE). [Mascot and prompt](docs/assets/README.md).

@@ -75,6 +75,6 @@ make verify
 
 **当前适合单机开发和受控试点。** 默认使用规则选路。配置模型后，只有多种合法动作可选时才向模型提问。审批只会生成本地排查工单。沙箱只执行内置 Wasm 比较函数。企业身份、真实数据口径、多机高可用、任意代码隔离及线上容量仍需按 [试点清单](docs/roadmap.md) 验证。
 
-## 许可证与致谢
+## 许可证与图标
 
-代码采用 [Apache-2.0](LICENSE)。运行循环、独立工具和会话分层的设计受 [Pi](https://pi.dev/) 与 [pigo](https://github.com/smallnest/pigo) 启发。本仓库独立实现。[图标和生成提示词](docs/assets/README.md)。
+Kea 独立开发，代码采用 [Apache-2.0](LICENSE) 许可证。[图标和生成提示词](docs/assets/README.md)。
