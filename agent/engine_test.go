@@ -176,3 +176,37 @@ func TestRegistryRejectsDuplicateAndMissingBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Both sources are legal next actions. Replaying the returned source alone
+// cannot tell whether the receipt came from the selected reader.
+func TestReceiptMustMatchChosenTool(t *testing.T) {
+	e, task := setup(t, func(f *agent.Fact) { f.Tool, f.Source = "a", "a" })
+	e.Provider = agent.ProviderFunc(func(context.Context, agent.Prompt) (agent.Choice, error) {
+		return agent.Choice{Tool: "b"}, nil
+	})
+	got, err := e.Advance(t.Context(), task, nil)
+	if !errors.Is(err, agent.ErrEvidence) || len(got.Task.Steps) != 0 {
+		t.Fatalf("accepted a receipt for a different candidate: %v, %v", got, err)
+	}
+}
+
+func TestInvalidMeteringCannotEnterTrace(t *testing.T) {
+	for _, c := range []agent.Choice{
+		{Tool: "b", Attempts: 3},
+		{Tool: "b", Calls: []agent.ModelCall{{}}},
+		{Tool: "b", Attempts: 1, Calls: []agent.ModelCall{{Estimated: new(int64(-1))}}},
+		{Tool: "b", InputTokens: 1 << 60},
+	} {
+		e, task := setup(t, func(*agent.Fact) { t.Error("unexpected read") })
+		e.Provider = agent.ProviderFunc(func(context.Context, agent.Prompt) (agent.Choice, error) { return c, nil })
+		_, err := e.Advance(t.Context(), task, func(_ context.Context, ev agent.Event) error {
+			if len(ev.Calls) > 0 || ev.Attempts > 2 || ev.InputTokens > 1<<25 {
+				t.Error("invalid metadata escaped to the event sink")
+			}
+			return nil
+		})
+		if !errors.Is(err, agent.ErrProvider) {
+			t.Errorf("accepted malformed provider accounting: %v", c)
+		}
+	}
+}

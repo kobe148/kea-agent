@@ -9,6 +9,7 @@ import (
 	"maps"
 	"slices"
 	"time"
+	"unicode/utf8"
 )
 
 // Engine executes one trusted policy at a time. Fields are configured before
@@ -70,6 +71,33 @@ func (e Engine) choose(ctx context.Context, t Task, d Decision) (Choice, string,
 	return c, "model", nil
 }
 
+// validUsage rejects corrupt metering before a provider can make an otherwise
+// readable journal fail replay. Each route reports at most 2^24 tokens per
+// direction at a maximum of 10^9 nano-USD/token. Unknown usage stays unknown.
+func (c Choice) validUsage() bool {
+	const maxTokens = 1 << 24
+	if c.Attempts < 0 || c.Attempts > 2 || len(c.Calls) > c.Attempts ||
+		c.InputTokens < 0 || c.InputTokens > 2*maxTokens || c.OutputTokens < 0 || c.OutputTokens > 2*maxTokens ||
+		len(c.Model) > 128 || !utf8.ValidString(c.Model) {
+		return false
+	}
+	var input, output int64
+	for _, call := range c.Calls {
+		if call.Millis < 0 || len(call.Model) > 128 || !utf8.ValidString(call.Model) ||
+			call.Code != "" && !ValidName(call.Code) ||
+			call.InputTokens < 0 || call.InputTokens > maxTokens || call.OutputTokens < 0 || call.OutputTokens > maxTokens ||
+			call.Estimated != nil && (*call.Estimated < 0 || *call.Estimated > (call.InputTokens+call.OutputTokens)*1e9) {
+			return false
+		}
+		input += call.InputTokens
+		output += call.OutputTokens
+	}
+	if len(c.Calls) == c.Attempts {
+		return input == c.InputTokens && output == c.OutputTokens
+	}
+	return input <= c.InputTokens && output <= c.OutputTokens
+}
+
 // Advance accepts only a legal, unfinished prefix. An error returns no
 // transition, including if the stream consumer failed after a read. Therefore
 // this boundary is only suitable for read-only or independently idempotent tools.
@@ -116,7 +144,7 @@ func (e Engine) Advance(ctx context.Context, t Task, emit Emit) (Transition, err
 	start := time.Now()
 	e.Provider = e.planner(t, d)
 	c, by, planErr := e.choose(ctx, delegated, action)
-	if c.Attempts < 0 || len(c.Calls) > 2 || c.InputTokens < 0 || c.OutputTokens < 0 || len(c.Model) > 128 {
+	if !c.validUsage() {
 		return Transition{}, ErrProvider
 	}
 	plan := Event{Kind: "plan.completed", Calls: c.Calls, By: by, Tool: c.Tool, Model: c.Model, InputTokens: c.InputTokens, OutputTokens: c.OutputTokens, Attempts: c.Attempts, Millis: time.Since(start).Milliseconds()}
@@ -141,6 +169,11 @@ func (e Engine) Advance(ctx context.Context, t Task, emit Emit) (Transition, err
 	start = time.Now()
 	fact, readErr := e.Registry.tools[c.Tool].Read(ctx, q)
 	ms := time.Since(start).Milliseconds()
+	// Replay validates the receipt against all legal actions. Also bind it
+	// to the actual invocation: another allowed source is still the wrong one.
+	if readErr == nil && fact.Tool != q.Tool {
+		readErr = ErrEvidence
+	}
 	if err = e.authorize(ctx, q); err != nil {
 		return Transition{}, err
 	}
