@@ -31,7 +31,7 @@ func TestEcho(t *testing.T) {
 					t.Error("missing credential")
 				}
 				if tc.mode == "redirect" {
-					http.Redirect(w, r, "/other", 307)
+					http.Redirect(w, r, "/other", http.StatusTemporaryRedirect)
 					return
 				}
 				conn, err := websocket.Accept(w, r, nil)

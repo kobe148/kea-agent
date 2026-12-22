@@ -1,0 +1,66 @@
+"""Run the synthetic evaluation through a pinned, user-supplied llama-server."""
+
+import json
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+
+def main():
+    if len(sys.argv) != 4:
+        raise SystemExit("usage: local-model.py ./bin/kea /path/llama-server /path/model.gguf")
+    kea, binary, model = (str(Path(x).resolve(strict=True)) for x in sys.argv[1:])
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        address = "127.0.0.1:" + str(sock.getsockname()[1])
+    http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with tempfile.TemporaryDirectory(prefix="kea-model-") as work:
+        cmd = [binary, "-m", model, "-a", "kea-local", "--host", "127.0.0.1",
+               "--port", address.split(":")[1], "-c", "2048", "-t", "2",
+               "-tb", "2", "-np", "1", "-dev", "none", "-ngl", "0",
+               "--offline", "--no-ui", "--seed", "1", "--temp", "0"]
+        proc = subprocess.Popen(cmd, cwd=work, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(120):
+                if proc.poll() is not None:
+                    raise SystemExit("local model process exited during startup")
+                try:
+                    with http.open("http://" + address + "/health", timeout=1) as r:
+                        if r.status == 200:
+                            break
+                except OSError:
+                    pass
+                time.sleep(0.25)
+            else:
+                raise SystemExit("model startup timeout")
+            res = subprocess.run([kea, "eval", "-local-planner", address],
+                                 cwd=work, capture_output=True, timeout=240)
+            if not res.stdout:
+                raise SystemExit("Kea produced no evaluation report")
+            report = json.loads(res.stdout)
+            usage = [r["usage"] for r in report["results"]]
+            stats = {k: sum(u[k] for u in usage) for k in
+                     ("model_attempts", "input_tokens", "output_tokens", "rule_fallbacks")}
+            failures = [r["name"] for r in report["results"] if r["failures"]]
+            print(json.dumps({"total": report["total"], "passed": report["passed"],
+                              "failures": failures, **stats}))
+            if (res.returncode or failures or not stats["model_attempts"]
+                    or stats["rule_fallbacks"]):
+                raise SystemExit("local planner evaluation failed")
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+
+
+if __name__ == "__main__":
+    main()

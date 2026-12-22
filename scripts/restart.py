@@ -48,8 +48,8 @@ def server(directory, workers):
 
 def request(url, token, data=None, expected=200, **headers):
     headers.update({"Authorization": "Bearer " + token,
-                    "Content-Type": "application/json",
-                    "Idempotency-Key": "recovery-check"})
+                    "Content-Type": "application/json"})
+    headers.setdefault("Idempotency-Key", "recovery-check")
     req = urllib.request.Request(
         url, None if data is None else json.dumps(data).encode(), headers
     )
