@@ -69,7 +69,7 @@ func (r *Registry) Start(id string, o Owner, in Input) (Task, error) {
 	if in.Reported != nil {
 		in.Reported = new(*in.Reported)
 	}
-	t := Task{ID: id, Owner: o, Input: in, Edition: s.Edition}
+	t := Task{ID: id, Owner: o, Input: in, Edition: s.Edition, DataMode: s.DataMode}
 	if s.Snapshot != nil {
 		t.Snapshot = s.Snapshot(o, in)
 	}
@@ -80,7 +80,7 @@ func (r *Registry) Start(id string, o Owner, in Input) (Task, error) {
 // deliberately remains available for a historical, authorized observation.
 func (r *Registry) Current(t Task) bool {
 	s, ok := r.skills[t.Input.Skill]
-	if !ok || t.Edition != s.Edition {
+	if !ok || t.Edition != s.Edition || t.DataMode != "" && s.DataMode != t.DataMode {
 		return false
 	}
 	if s.Snapshot == nil {

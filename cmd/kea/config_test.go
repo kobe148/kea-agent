@@ -83,3 +83,66 @@ func TestOfflineEvaluation(t *testing.T) {
 		}
 	}
 }
+
+func TestNullConfigurationDoesNotActivateExampleData(t *testing.T) {
+	dir := t.TempDir()
+	for _, raw := range []string{"null", `{"redis":null}`, `{"models":[null]}`, `{"reports":[],"code":null}`} {
+		if err := os.WriteFile(filepath.Join(dir, "runtime.local.json"), []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := buildEngine(dir); err == nil {
+			t.Fatal("null accepted", raw)
+		}
+	}
+}
+
+func TestSourceModesAreIndependentOfPlanner(t *testing.T) {
+	dir := t.TempDir()
+	writeConfig(t, dir, map[string]any{
+		"models":    []any{map[string]any{"url": "http://127.0.0.1:8081", "model": "local", "parallel": 1, "per_second": 1, "timeout_ms": 1000}},
+		"documents": []any{},
+		"redis":     map[string]any{"tenant": "demo", "ref": "cache", "address": "127.0.0.1:6379"},
+	})
+	e, err := buildEngine(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		in   agent.Input
+		want string
+	}{
+		{agent.Input{Skill: "knowledge", Ref: "runbooks", Question: "Redis"}, "export"},
+		{agent.Input{Skill: "redis", Ref: "cache"}, "live"},
+		{agent.Input{Skill: "reconcile", Ref: "order-42"}, "example"},
+	} {
+		task, err := e.Registry.Start("id", agent.Owner{Tenant: "demo", Actor: "user"}, tc.in)
+		if err != nil || task.DataMode != tc.want {
+			t.Fatal(task, err)
+		}
+		if task.Input.Skill == "knowledge" {
+			got, err := e.Run(t.Context(), task, nil)
+			if err != nil || got.Next.Reason != "no_match" {
+				t.Fatal("explicit empty collection was ignored", got, err)
+			}
+		}
+	}
+}
+
+func TestFileBindingCannotFollowOutsideLink(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "artifacts")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "private.go"), []byte("package private"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../private.go", filepath.Join(root, "entry.go")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"../private.go", "entry.go"} {
+		if _, err := loadArtifacts(dir, ".go", []FileBinding{{Name: name}}); err == nil {
+			t.Fatal("path escape", name)
+		}
+	}
+}

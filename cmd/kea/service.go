@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"flag"
@@ -75,10 +77,25 @@ func readPrivate(path string, v any) error {
 		return agent.ErrPolicy
 	}
 	b, err := io.ReadAll(io.LimitReader(f, (1<<20)+1))
-	if err != nil || len(b) > 1<<20 || json.Unmarshal(b, v, json.RejectUnknownMembers(true)) != nil {
+	if err != nil || len(b) > 1<<20 || !presentValues(b) || json.Unmarshal(b, v, json.RejectUnknownMembers(true)) != nil {
 		return agent.ErrPolicy
 	}
 	return nil
+}
+
+// Reject null at every nesting level. An explicit null model or source
+// would otherwise be indistinguishable from an absent optional field.
+func presentValues(data []byte) bool {
+	dec := jsontext.NewDecoder(bytes.NewReader(data))
+	for {
+		tok, err := dec.ReadToken()
+		if err == io.EOF {
+			return true
+		}
+		if err != nil || tok.Kind() == 'n' {
+			return false
+		}
+	}
 }
 
 func loadAccess(dir string, a *control.Access) error {

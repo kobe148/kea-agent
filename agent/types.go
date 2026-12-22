@@ -30,6 +30,7 @@ type Input struct {
 // Task contains only the checkpoint needed to replay the domain decisions.
 // Attempt counters and lease ownership belong to the storage layer.
 type Task struct {
+	DataMode     string `json:"data_mode,omitempty"`
 	ID           string `json:"id"`
 	Owner        Owner  `json:"owner"`
 	Input        Input  `json:"input"`
@@ -94,6 +95,8 @@ type Decision struct {
 // Skill is versioned because replaying a checkpoint under a different decision
 // rule may change its meaning. Decide and Validate must be pure and deterministic.
 type Skill struct {
+	// DataMode labels the origin for operators without exposing its endpoint.
+	DataMode string
 	// Snapshot reads only an immutable local revision index. Never perform I/O here.
 	Snapshot      func(Owner, Input) string
 	Agents        map[string]Specialist

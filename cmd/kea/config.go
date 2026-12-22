@@ -188,6 +188,20 @@ func buildEngine(dir string) (agent.Engine, error) {
 	if err != nil {
 		return e, err
 	}
-	e.Registry, err = skills.Catalog(sources, skills.Reconcile(amounts), kb, metrics, incident, skills.Redis(redisRead), skills.WebSocket(socketRead), review, delivery)
+	// Labels are assigned here, where we know exactly which inputs were
+	// configured. A live model does not turn an example data source into a live one.
+	exports := map[string]bool{"knowledge": cfg.Documents != nil, "analytics": cfg.Metrics != nil, "incident": cfg.Incidents != nil, "code_review": cfg.Code != nil, "delivery": cfg.Reports != nil}
+	bundles := []skills.Bundle{skills.Reconcile(amounts), kb, metrics, incident, skills.Redis(redisRead), skills.WebSocket(socketRead), review, delivery}
+	for i, b := range bundles {
+		mode := "example"
+		switch {
+		case sources[b.Skill.Name] != "":
+			mode = "live"
+		case exports[b.Skill.Name]:
+			mode = "export"
+		}
+		bundles[i].Skill.DataMode = mode
+	}
+	e.Registry, err = skills.Catalog(sources, bundles...)
 	return e, err
 }

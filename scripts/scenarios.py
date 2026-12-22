@@ -45,6 +45,8 @@ def main():
                 request(path+"/events", owner)
                 current = request(path, owner)
                 check(current["next"]["reason"] == reason, skill)
+                mode = "export" if skill in ("delivery", "code_review") else "example"
+                check(current["task"]["data_mode"] == mode, "wrong source label")
                 trace = request(path+"/replay", owner)
                 check(trace["decision"] == current["next"], "replay differs")
                 check(all(s["state"] == "committed" for s in trace["spans"]),
