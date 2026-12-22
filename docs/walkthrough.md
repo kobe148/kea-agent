@@ -11,7 +11,7 @@ go build -o bin/kea ./cmd/kea
 
 最后一行应出现 `page_api_gap`。沿 [CLI](../cmd/kea/main.go) 进入 [Engine.Advance](../agent/engine.go)。先用 [规则](../skills/reconcile.go) 算出合法动作。只有多个候选动作时才有规划问题。只剩一项就直连工具。每轮输出规划、读取和核验事件，最终结论由三个来源的关系决定。
 
-试着把 [测试](../skills/reconcile_test.go) 里的金额改成 399。API 先读时需要两步才能发现页面和用户描述冲突，页面先读时一步即可停下。两条轨迹都应得到 `report_conflict`。这也是衡量模型有没有帮助的一个切入点。
+执行 `go test -v -count=1 -run 'TestReconcile|TestPageFirstStopsOnConflict' ./skills`，对比 [测试](../skills/reconcile_test.go) 中的两个冲突案例。用户描述为 200 时走默认路径，先读 API，第二步才发现页面与描述冲突。用户描述为 399 时先读页面，一步即可停下。两条轨迹都得到 `report_conflict`。还可以直接运行 `go test -v -run ExampleEngine_Run ./agent`，阅读 [可嵌入的 Go 示例](../agent/example_test.go)，观察读取失败后的检查点。
 
 ## 2. 启动一个可恢复的服务
 
