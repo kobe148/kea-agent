@@ -27,6 +27,9 @@ func (s *Service) claim(ctx context.Context) (Run, bool, error) {
 		}
 		found = true
 		r, err := s.load(ctx, tx, id)
+		if err == nil {
+			_, err = readTrace(ctx, tx, r)
+		}
 		if errors.Is(err, ErrCorrupt) {
 			// Keep a damaged checkpoint intact for inspection. Never let it starve
 			// unrelated tasks by remaining first in the ready queue.
@@ -120,6 +123,17 @@ func (s *Service) finish(ctx context.Context, r Run, tr agent.Transition, cause 
 		prefix := tr.Task
 		prefix.Steps = prefix.Steps[:len(r.Task.Steps)]
 		if !reflect.DeepEqual(prefix, r.Task) {
+			return agent.ErrEvidence
+		}
+		trace, err := readTrace(ctx, tx, r)
+		if err != nil {
+			return err
+		}
+		if len(trace.Spans) == 0 {
+			return agent.ErrEvidence
+		}
+		current := trace.Spans[len(trace.Spans)-1]
+		if current.ID != r.Attempts || current.State != "incomplete" || !matches(current, tr.Task.Steps[len(r.Task.Steps)]) {
 			return agent.ErrEvidence
 		}
 		next, err := s.engine.Registry.Replay(tr.Task)

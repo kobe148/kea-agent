@@ -50,6 +50,9 @@ CREATE TABLE IF NOT EXISTS turns(
  tenant TEXT NOT NULL, actor TEXT NOT NULL, skill TEXT NOT NULL, ref TEXT NOT NULL, thread TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS turns_scope ON turns(tenant,actor,skill,ref,thread,ordinal DESC);
+CREATE TABLE IF NOT EXISTS trace_heads(
+ run_id TEXT PRIMARY KEY NOT NULL REFERENCES runs(id), seq INTEGER NOT NULL, checksum TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS events(
  run_id TEXT NOT NULL REFERENCES runs(id), seq INTEGER NOT NULL,
  at_ms INTEGER NOT NULL, attempt INTEGER NOT NULL, version INTEGER NOT NULL,
@@ -92,7 +95,7 @@ func OpenWithLimits(ctx context.Context, path string, a *Access, e agent.Engine,
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err = db.ExecContext(ctx, schema+capacitySchema); err != nil {
+	if err = initialize(ctx, db); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -203,9 +206,23 @@ func (s *Service) append(ctx context.Context, tx *sql.Tx, r Run, ev agent.Event)
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO events(run_id,seq,at_ms,attempt,version,event)
-  VALUES(?,(SELECT coalesce(max(seq),0)+1 FROM events WHERE run_id=?),?,?,?,?)`,
-		r.Task.ID, r.Task.ID, s.now().UnixMilli(), r.Attempts, r.Version, raw)
+	var last int64
+	var head string
+	err = tx.QueryRowContext(ctx, "SELECT seq,checksum FROM trace_heads WHERE run_id=?", r.Task.ID).Scan(&last, &head)
+	if errors.Is(err, sql.ErrNoRows) && ev.Kind != "run.created" {
+		return ErrCorrupt
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	rec := Record{Seq: last + 1, At: s.now().UnixMilli(), Attempt: r.Attempts, Version: r.Version, Event: ev}
+	_, err = tx.ExecContext(ctx, "INSERT INTO events(run_id,seq,at_ms,attempt,version,event) VALUES(?,?,?,?,?,?)", r.Task.ID, rec.Seq, rec.At, rec.Attempt, rec.Version, raw)
+	if err != nil {
+		return err
+	}
+	checksum := chain(head, r.Task.ID, rec, raw)
+	_, err = tx.ExecContext(ctx, `INSERT INTO trace_heads(run_id,seq,checksum) VALUES(?,?,?)
+ ON CONFLICT(run_id) DO UPDATE SET seq=excluded.seq,checksum=excluded.checksum`, r.Task.ID, rec.Seq, checksum)
 	return err
 }
 

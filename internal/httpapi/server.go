@@ -29,6 +29,8 @@ func Handler(s *control.Service, access *control.Access) http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("POST /v1/runs", a.auth(a.submit))
 	mux.HandleFunc("GET /v1/runs/{id}", a.auth(a.get))
+	mux.HandleFunc("GET /v1/runs/{id}/replay", a.auth(a.replay))
+	mux.HandleFunc("GET /v1/metrics", a.auth(a.metrics))
 	mux.HandleFunc("POST /v1/runs/{id}/input", a.auth(a.amend))
 	mux.HandleFunc("POST /v1/runs/{id}/cancel", a.auth(a.cancel))
 	mux.HandleFunc("GET /v1/runs/{id}/events", a.auth(a.stream))
@@ -133,6 +135,24 @@ func (a api) get(w http.ResponseWriter, r *http.Request, p control.Principal) er
 		return err
 	}
 	reply(w, 200, run)
+	return nil
+}
+
+func (a api) replay(w http.ResponseWriter, r *http.Request, p control.Principal) error {
+	tr, err := a.service.Replay(r.Context(), p, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	reply(w, 200, tr)
+	return nil
+}
+
+func (a api) metrics(w http.ResponseWriter, r *http.Request, p control.Principal) error {
+	m, err := a.service.Metrics(r.Context(), p)
+	if err != nil {
+		return err
+	}
+	reply(w, 200, m)
 	return nil
 }
 

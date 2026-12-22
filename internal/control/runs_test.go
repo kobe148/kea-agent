@@ -186,6 +186,13 @@ func TestExpiredWorkerCannotAppendOrCommit(t *testing.T) {
 	if err = l.s.finish(ctx, stale, tr, nil); !errors.Is(err, ErrLease) {
 		t.Fatal(err)
 	}
+	if err = l.s.finish(ctx, successor, tr, nil); !errors.Is(err, agent.ErrEvidence) {
+		t.Fatal("accepted a result without a live trace", err)
+	}
+	tr, err = l.s.engine.Advance(ctx, successor.Task, func(ctx context.Context, ev agent.Event) error { return l.s.progress(ctx, successor, &ev) })
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err = l.s.finish(ctx, successor, tr, nil); err != nil {
 		t.Fatal(err)
 	}
