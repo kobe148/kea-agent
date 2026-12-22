@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
+	github.com/tetratelabs/wazero v1.12.0
 	golang.org/x/time v0.15.0
 	modernc.org/sqlite v1.64.0
 )
