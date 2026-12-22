@@ -341,5 +341,35 @@
       "traffic/latency",
       "latency/traffic"
     ]
+  },
+  {
+    "name": "redis-covered",
+    "input": {
+      "skill": "redis",
+      "ref": "cache"
+    },
+    "status": "done",
+    "reason": "slots_covered",
+    "paths": [
+      "cluster_view"
+    ],
+    "check": {
+      "cluster_view.ok": "16384"
+    }
+  },
+  {
+    "name": "redis-gap",
+    "input": {
+      "skill": "redis",
+      "ref": "cache-gap"
+    },
+    "status": "review",
+    "reason": "cluster_degraded",
+    "paths": [
+      "cluster_view"
+    ],
+    "check": {
+      "cluster_view.assigned": "16383"
+    }
   }
 ]

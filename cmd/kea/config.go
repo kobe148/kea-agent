@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/kobe148/kea-agent/adapters"
 	"github.com/kobe148/kea-agent/agent"
 	"github.com/kobe148/kea-agent/gateway"
 	"github.com/kobe148/kea-agent/skills"
@@ -17,12 +18,22 @@ import (
 // offline setup. A configured but invalid file fails startup, never quietly
 // substituting synthetic evidence or silently sending data to another host.
 type RuntimeConfig struct {
+	Redis        *RedisConfig            `json:"redis,omitzero"`
 	Incidents    []skills.IncidentSample `json:"incidents,omitempty"`
 	Metrics      []skills.DailyPair      `json:"metrics,omitempty"`
 	Models       []ModelRoute            `json:"models,omitempty"`
 	RuleFallback bool                    `json:"rule_fallback,omitzero"`
 	Amounts      *Endpoint               `json:"amounts_mcp,omitzero"`
 	Documents    []skills.Document       `json:"documents,omitempty"`
+}
+
+type RedisConfig struct {
+	Tenant      string `json:"tenant"`
+	Ref         string `json:"ref"`
+	Address     string `json:"address"`
+	TLS         bool   `json:"tls"`
+	Username    string `json:"username,omitempty"`
+	PasswordEnv string `json:"password_env,omitempty"`
 }
 
 type Endpoint struct {
@@ -122,6 +133,18 @@ func buildEngine(dir string) (agent.Engine, error) {
 	if err != nil {
 		return e, err
 	}
-	e.Registry, err = skills.Catalog(sources, skills.Reconcile(amounts), kb, metrics, incident)
+	redisRead := skills.SampleRedis
+	if node := cfg.Redis; node != nil {
+		password, err := (Endpoint{TokenEnv: node.PasswordEnv}).secret()
+		if err != nil {
+			return e, err
+		}
+		redisRead, err = adapters.RedisNode(node.Tenant, node.Ref, node.Address, node.Username, password, node.TLS)
+		if err != nil {
+			return e, err
+		}
+		sources["redis"] = "node-" + sourceID(node.Address)
+	}
+	e.Registry, err = skills.Catalog(sources, skills.Reconcile(amounts), kb, metrics, incident, skills.Redis(redisRead))
 	return e, err
 }

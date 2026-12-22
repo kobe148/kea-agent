@@ -1,0 +1,6 @@
+{
+  "name":"redis",
+  "edition":"1",
+  "description":"Inspect the slot coverage and replication link reported by one node.",
+  "roles":{"redis_operator":["cluster_view"]}
+}
