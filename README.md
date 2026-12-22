@@ -8,6 +8,7 @@ Kea 是一个用 Go 编写的单服务 Agent 运行时。第一条业务主线�
 
 Kea is an open-source Go runtime for evidence-driven agents. Each step has a bounded set of actions, an owner and a verifiable outcome. The project starts with a reproducible discrepancy investigation.
 
+- [从零运行服务、补问、断点恢复与多轮检索](docs/walkthrough.md)
 - [架构与信任边界](docs/architecture.md)
 - [七阶段路线和验收用例](docs/roadmap.md)
 - [图标与来源](docs/assets/README.md)
