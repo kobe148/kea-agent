@@ -37,7 +37,7 @@ func (s *Service) prepare(ctx context.Context, tx *sql.Tx, o agent.Owner, in age
 		if previous.Task.Owner != o || past.Skill != in.Skill || past.Thread != in.Thread || past.Ref != in.Ref {
 			return agent.Task{}, ErrCorrupt
 		}
-		if previous.Next.Status != agent.Done || previous.Task.Edition != task.Edition {
+		if previous.Next.Status != agent.Done || previous.Task.Edition != task.Edition || previous.SourceChanged {
 			break
 		}
 		if i == 0 && in.ReuseWindow && in.Window == "" && past.Window != "" {

@@ -183,3 +183,64 @@ func TestCancellationInvalidatesProposal(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func replaceIncidentExport(t *testing.T, l *lab, rows []skills.IncidentSample) {
+	t.Helper()
+	b, err := skills.Incident(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := skills.Catalog(nil, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = l.s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(t.Context(), l.path, l.a, agent.Engine{Registry: reg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.s = s
+}
+
+func TestChangedExportCannotAuthorizeAnEffect(t *testing.T) {
+	l := pending(t)
+	rows := skills.SampleIncidents()
+	*rows[1].Errors = 3 // unrelated window
+	replaceIncidentExport(t, l.lab, rows)
+	if _, err := l.s.Proposal(t.Context(), l.reviewer, l.id); err != nil {
+		t.Fatal(err)
+	}
+	*rows[0].Errors = 0
+	replaceIncidentExport(t, l.lab, rows)
+	if _, err := l.s.Resolve(t.Context(), l.reviewer, l.id, l.vote); !errors.Is(err, ErrConflict) {
+		t.Fatal("old evidence authorized a ticket", err)
+	}
+	if !l.get(t, l.id).SourceChanged {
+		t.Fatal("revision change not visible")
+	}
+	if _, err := l.s.Replay(t.Context(), l.p, l.id); err != nil {
+		t.Fatal("history lost", err)
+	}
+}
+
+func TestChangedExportCannotMixSteps(t *testing.T) {
+	b, _ := skills.Incident(skills.SampleIncidents())
+	reg, _ := skills.Catalog(nil, b)
+	l := withRegistry(t, reg, []Resource{{"incident", "checkout"}})
+	run := l.submit(t, "x", agent.Input{Skill: "incident", Ref: "checkout", Window: "2026-06-01T12:00:00Z"})
+	if ok, err := l.s.WorkOne(t.Context()); !ok || err != nil {
+		t.Fatal(err)
+	}
+	rows := skills.SampleIncidents()
+	*rows[0].P95MS = 50
+	replaceIncidentExport(t, l, rows)
+	if l.drain(t) != 1 {
+		t.Fatal("continued across revisions")
+	}
+	got := l.get(t, run.Task.ID)
+	if got.Next.Reason != "source_changed" || len(got.Task.Steps) != 1 || got.Units != 1 {
+		t.Fatal(got)
+	}
+}

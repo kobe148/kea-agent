@@ -59,6 +59,9 @@ func Incident(samples []IncidentSample) (Bundle, error) {
 		return f, nil
 	}
 	sk := agent.Skill{Name: "incident", Edition: "1", Tools: []string{"traffic", "latency", "symptoms", "changes"},
+		Snapshot: func(o agent.Owner, in agent.Input) string {
+			return snapshotID(rows[metricKey{o.Tenant, in.Ref, in.Window}])
+		},
 		Agents: map[string]agent.Specialist{
 			"signals":       {Brief: "Check request errors and tail latency.", MaxReads: 2},
 			"investigation": {Brief: "Corroborate the alert and look for changes. Do not assign cause.", MaxReads: 2},

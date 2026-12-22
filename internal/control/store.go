@@ -127,17 +127,18 @@ func (s *Service) inTx(ctx context.Context, fn func(*sql.Tx, directory) error) e
 // Run is a verified projection. Never store a model's answer as truth. The
 // decision is derived again from the checkpoint and an optional host stop.
 type Run struct {
-	Action     *Receipt       `json:"action,omitzero"`
-	Task       agent.Task     `json:"task"`
-	Next       agent.Decision `json:"next"`
-	Version    int64          `json:"version"`
-	Attempts   int64          `json:"attempts"`
-	Units      int64          `json:"reserved_units"`
-	Created    int64          `json:"created_ms"`
-	Updated    int64          `json:"updated_ms"`
-	Deadline   int64          `json:"deadline_ms"`
-	leaseUntil int64
-	stop       string
+	SourceChanged bool           `json:"source_changed,omitzero"`
+	Action        *Receipt       `json:"action,omitzero"`
+	Task          agent.Task     `json:"task"`
+	Next          agent.Decision `json:"next"`
+	Version       int64          `json:"version"`
+	Attempts      int64          `json:"attempts"`
+	Units         int64          `json:"reserved_units"`
+	Created       int64          `json:"created_ms"`
+	Updated       int64          `json:"updated_ms"`
+	Deadline      int64          `json:"deadline_ms"`
+	leaseUntil    int64
+	stop          string
 }
 
 // Record is the durable stream envelope. Sequence numbers are local to a run
@@ -192,6 +193,7 @@ func (s *Service) load(ctx context.Context, tx *sql.Tx, id string) (Run, error) 
 		}
 		r.halt(r.stop)
 	}
+	r.SourceChanged = !s.engine.Registry.Current(r.Task)
 	if r.Next.Status != status {
 		return Run{}, ErrCorrupt
 	}

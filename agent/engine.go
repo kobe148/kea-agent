@@ -84,6 +84,9 @@ func (e Engine) Advance(ctx context.Context, t Task, emit Emit) (Transition, err
 	if err != nil {
 		return Transition{}, err
 	}
+	if !e.Registry.Current(t) {
+		return Transition{}, ErrChanged
+	}
 	if d.Status != Ready {
 		return Transition{}, ErrPolicy
 	}

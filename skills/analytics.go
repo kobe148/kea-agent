@@ -66,7 +66,9 @@ func Analytics(rows []DailyPair) (Bundle, error) {
 			}
 			return nil
 		}}
-	sk := agent.Skill{Name: "analytics", Edition: "1", Tools: []string{"daily_delta"}, Validate: dated, Decide: func(_ agent.Input, p []agent.Step) agent.Decision {
+	sk := agent.Skill{Snapshot: func(o agent.Owner, in agent.Input) string {
+		return snapshotID(data[metricKey{o.Tenant, in.Ref, in.Window}])
+	}, Name: "analytics", Edition: "1", Tools: []string{"daily_delta"}, Validate: dated, Decide: func(_ agent.Input, p []agent.Step) agent.Decision {
 		if len(p) == 0 {
 			return agent.Decision{Status: agent.Ready, Role: "analyst", Options: []string{"daily_delta"}}
 		}

@@ -69,7 +69,24 @@ func (r *Registry) Start(id string, o Owner, in Input) (Task, error) {
 	if in.Reported != nil {
 		in.Reported = new(*in.Reported)
 	}
-	return Task{ID: id, Owner: o, Input: in, Edition: s.Edition}, nil
+	t := Task{ID: id, Owner: o, Input: in, Edition: s.Edition}
+	if s.Snapshot != nil {
+		t.Snapshot = s.Snapshot(o, in)
+	}
+	return t, nil
+}
+
+// Current prevents a new read or effect across snapshot revisions. Replay
+// deliberately remains available for a historical, authorized observation.
+func (r *Registry) Current(t Task) bool {
+	s, ok := r.skills[t.Input.Skill]
+	if !ok || t.Edition != s.Edition {
+		return false
+	}
+	if s.Snapshot == nil {
+		return t.Snapshot == ""
+	}
+	return t.Snapshot == s.Snapshot(t.Owner, t.Input)
 }
 
 func query(t Task, d Decision, tool string) Query {

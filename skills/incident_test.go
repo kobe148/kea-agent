@@ -75,6 +75,13 @@ func TestRoleLimitAndSignalValidation(t *testing.T) {
 	rows[0].Errors = new(int64(9999))
 	b, _ = skills.Incident(rows)
 	r, _ = skills.Catalog(nil, b)
+	if _, err = (agent.Engine{Registry: r}).Run(t.Context(), task, nil); err != agent.ErrChanged {
+		t.Fatal("mixed export", err)
+	}
+	task, err = r.Start("fresh", owner, in)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err = (agent.Engine{Registry: r}).Run(t.Context(), task, nil); err != agent.ErrEvidence {
 		t.Fatal(err)
 	}

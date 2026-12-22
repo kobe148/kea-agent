@@ -86,6 +86,9 @@ func (s *Service) reviewable(ctx context.Context, tx *sql.Tx, d directory, p Pri
 		!d.permits(r.Task.Owner, r.Task.Input) {
 		return Run{}, ErrNotFound
 	}
+	if r.SourceChanged && r.Action == nil {
+		return Run{}, ErrConflict
+	}
 	if _, err = readTrace(ctx, tx, r); err != nil {
 		return Run{}, err
 	}

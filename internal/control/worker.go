@@ -44,6 +44,8 @@ func (s *Service) claim(ctx context.Context) (Run, bool, error) {
 			r.halt("expired")
 		case !d.permits(r.Task.Owner, r.Task.Input):
 			r.halt("access_denied")
+		case !s.engine.Registry.Current(r.Task):
+			r.halt("source_changed")
 		case r.Attempts >= agent.MaxSteps*2:
 			r.halt("limit_reached")
 		}

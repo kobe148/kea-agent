@@ -34,6 +34,7 @@ type Task struct {
 	Owner        Owner  `json:"owner"`
 	Input        Input  `json:"input"`
 	Edition      string `json:"edition"`
+	Snapshot     string `json:"snapshot,omitempty"`
 	Steps        []Step `json:"steps"`
 	WindowSource string `json:"window_source,omitempty"`
 	Memory       []Turn `json:"memory,omitempty"`
@@ -93,6 +94,8 @@ type Decision struct {
 // Skill is versioned because replaying a checkpoint under a different decision
 // rule may change its meaning. Decide and Validate must be pure and deterministic.
 type Skill struct {
+	// Snapshot reads only an immutable local revision index. Never perform I/O here.
+	Snapshot      func(Owner, Input) string
 	Agents        map[string]Specialist
 	Name, Edition string
 	Tools         []string
@@ -187,6 +190,7 @@ const defaultTimeout = 5 * time.Second
 var (
 	ErrInput       = errors.New("invalid input")
 	ErrEvidence    = errors.New("invalid evidence")
+	ErrChanged     = errors.New("source revision changed")
 	ErrPolicy      = errors.New("invalid policy")
 	ErrDenied      = errors.New("access denied")
 	ErrProvider    = errors.New("invalid provider response")
@@ -209,6 +213,8 @@ func Code(err error) string {
 		return "access_denied"
 	case errors.Is(err, ErrEvidence):
 		return "invalid_evidence"
+	case errors.Is(err, ErrChanged):
+		return "source_changed"
 	case errors.Is(err, ErrPolicy):
 		return "invalid_policy"
 	case errors.Is(err, ErrProvider):
