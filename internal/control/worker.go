@@ -1,0 +1,162 @@
+package control
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"reflect"
+	"time"
+
+	"github.com/kobe148/kea-agent/agent"
+)
+
+// claim owns exactly one step. BEGIN IMMEDIATE prevents two handles from
+// selecting the same free row. The attempt is incremented before any I/O,
+// even when the process dies right after committing the lease.
+func (s *Service) claim(ctx context.Context) (Run, bool, error) {
+	var claimed Run
+	var found bool
+	err := s.inTx(ctx, func(tx *sql.Tx, d directory) error {
+		now := s.now()
+		var id string
+		err := tx.QueryRowContext(ctx, `SELECT id FROM runs WHERE
+   (status='ready' AND lease_ms<=?) OR (status IN ('waiting','approval','ready') AND deadline_ms<=?)
+   ORDER BY updated_ms,rowid LIMIT 1`, now.UnixMilli(), now.UnixMilli()).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		found = true
+		r, err := s.load(ctx, tx, id)
+		if errors.Is(err, ErrCorrupt) {
+			// Keep a damaged checkpoint intact for inspection. Never let it starve
+			// unrelated tasks by remaining first in the ready queue.
+			_, err = tx.ExecContext(ctx, `UPDATE runs SET status='corrupt',lease_ms=0 WHERE id=?`, id)
+			return err
+		}
+		if err != nil {
+			return err
+		}
+		switch {
+		case r.Deadline <= now.UnixMilli():
+			r.halt("expired")
+		case !d.permits(r.Task.Owner, r.Task.Input):
+			r.halt("access_denied")
+		case r.Attempts >= agent.MaxSteps*2:
+			r.halt("limit_reached")
+		}
+		if r.stop != "" {
+			return s.commit(ctx, tx, &r, "run.halted")
+		}
+		r.Attempts++
+		r.leaseUntil = min(r.Deadline, now.Add(s.lease).UnixMilli())
+		_, err = tx.ExecContext(ctx, `UPDATE runs SET attempt=?,lease_ms=? WHERE id=?`, r.Attempts, r.leaseUntil, id)
+		if err != nil {
+			return err
+		}
+		claimed = r
+		return s.append(ctx, tx, r, agent.Event{Kind: "step.claimed", Step: len(r.Task.Steps) + 1})
+	})
+	if err != nil {
+		return Run{}, false, err
+	}
+	return claimed, found, nil
+}
+
+// live fences every progress record as well as the final write. Testing only
+// the version would let an expired worker commit after its successor claimed
+// the same version. Checking only the lease time misses cancellation.
+func (s *Service) live(ctx context.Context, tx *sql.Tx, r Run) error {
+	var one int
+	now := s.now().UnixMilli()
+	err := tx.QueryRowContext(ctx, `SELECT 1 FROM runs WHERE id=? AND tenant=? AND actor=? AND
+  version=? AND attempt=? AND lease_ms>? AND deadline_ms>? AND status='ready'`,
+		r.Task.ID, r.Task.Owner.Tenant, r.Task.Owner.Actor, r.Version, r.Attempts, now, now).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrLease
+	}
+	return err
+}
+
+func (s *Service) progress(ctx context.Context, r Run, ev *agent.Event) error {
+	return s.inTx(ctx, func(tx *sql.Tx, d directory) error {
+		if err := s.live(ctx, tx, r); err != nil {
+			return err
+		}
+		if !d.permits(r.Task.Owner, r.Task.Input) {
+			return agent.ErrDenied
+		}
+		if ev == nil {
+			return nil
+		}
+		return s.append(ctx, tx, r, *ev)
+	})
+}
+
+func (s *Service) finish(ctx context.Context, r Run, tr agent.Transition, cause error) error {
+	return s.inTx(ctx, func(tx *sql.Tx, d directory) error {
+		if err := s.live(ctx, tx, r); err != nil {
+			return err
+		}
+		if !d.permits(r.Task.Owner, r.Task.Input) {
+			cause = agent.ErrDenied
+		}
+		if cause != nil {
+			r.halt(agent.Code(cause))
+			return s.commit(ctx, tx, &r, "run.halted")
+		}
+		// Recompute the decision inside the commit boundary. A worker can add
+		// one fact only and cannot replace an earlier observation or change scope.
+		if len(tr.Task.Steps) != len(r.Task.Steps)+1 {
+			return agent.ErrEvidence
+		}
+		prefix := tr.Task
+		prefix.Steps = prefix.Steps[:len(r.Task.Steps)]
+		if !reflect.DeepEqual(prefix, r.Task) {
+			return agent.ErrEvidence
+		}
+		next, err := s.engine.Registry.Replay(tr.Task)
+		if err != nil {
+			return err
+		}
+		r.Task, r.Next = tr.Task, next
+		return s.commit(ctx, tx, &r, "step.committed")
+	})
+}
+
+// WorkOne advances a single row or reports an idle queue. A parent shutdown
+// leaves the lease to expire. A tool deadline becomes a durable review result.
+func (s *Service) WorkOne(ctx context.Context) (bool, error) {
+	r, found, err := s.claim(ctx)
+	if err != nil || !found || r.Task.ID == "" {
+		return found, err
+	}
+	e := s.engine
+	prior := e.Gate
+	e.Gate = func(ctx context.Context, q agent.Query) error {
+		if prior != nil {
+			if err := prior(ctx, q); err != nil {
+				return err
+			}
+		}
+		return s.progress(ctx, r, nil)
+	}
+	stepCtx, cancel := context.WithTimeout(ctx, time.Duration(r.leaseUntil-s.now().UnixMilli())*time.Millisecond)
+	defer cancel()
+	tr, cause := e.Advance(stepCtx, r.Task, func(ctx context.Context, v agent.Event) error {
+		return s.progress(ctx, r, &v)
+	})
+	if ctx.Err() != nil {
+		return true, ctx.Err()
+	}
+	if errors.Is(cause, ErrLease) {
+		return true, nil
+	}
+	err = s.finish(ctx, r, tr, cause)
+	if errors.Is(err, ErrLease) {
+		return true, nil
+	}
+	return true, err
+}
