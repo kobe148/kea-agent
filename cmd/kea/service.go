@@ -41,6 +41,9 @@ func initDir(dir string) error {
 	owner.Read = append(owner.Read, control.Resource{Skill: "redis", Ref: "cache"}, control.Resource{Skill: "redis", Ref: "cache-gap"})
 	owner.Read = append(owner.Read, control.Resource{Skill: "websocket", Ref: "echo"}, control.Resource{Skill: "websocket", Ref: "slow-echo"})
 	owner.Read = append(owner.Read, control.Resource{Skill: "code_review", Ref: "batch"}, control.Resource{Skill: "code_review", Ref: "scoped"})
+	for _, ref := range []string{"build-ok", "build-red", "build-partial"} {
+		owner.Read = append(owner.Read, control.Resource{Skill: "delivery", Ref: ref})
+	}
 	reviewToken := rand.Text()
 	reviewer := control.Account{Owner: agent.Owner{Tenant: "demo", Actor: "reviewer"}, TokenHash: control.TokenHash(reviewToken), Approve: []control.Resource{{Skill: "incident", Ref: "checkout"}}}
 	b, err := json.Marshal([]control.Account{owner, reviewer})

@@ -428,5 +428,50 @@
     "check": {
       "go_review.findings": "0"
     }
+  },
+  {
+    "name": "ci-ok",
+    "input": {
+      "skill": "delivery",
+      "ref": "build-ok"
+    },
+    "status": "done",
+    "reason": "tests_passed",
+    "paths": [
+      "test_report"
+    ],
+    "check": {
+      "test_report.passed": "1"
+    }
+  },
+  {
+    "name": "ci-red",
+    "input": {
+      "skill": "delivery",
+      "ref": "build-red"
+    },
+    "status": "review",
+    "reason": "tests_failed",
+    "paths": [
+      "test_report"
+    ],
+    "check": {
+      "test_report.failed": "1"
+    }
+  },
+  {
+    "name": "ci-partial",
+    "input": {
+      "skill": "delivery",
+      "ref": "build-partial"
+    },
+    "status": "review",
+    "reason": "report_incomplete",
+    "paths": [
+      "test_report"
+    ],
+    "check": {
+      "test_report.incomplete": "1"
+    }
   }
 ]

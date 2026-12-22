@@ -18,6 +18,7 @@ import (
 // offline setup. A configured but invalid file fails startup, never quietly
 // substituting synthetic evidence or silently sending data to another host.
 type RuntimeConfig struct {
+	Reports      []FileBinding           `json:"reports,omitempty"`
 	Code         []FileBinding           `json:"code,omitempty"`
 	WebSocket    *SocketConfig           `json:"websocket,omitzero"`
 	Redis        *RedisConfig            `json:"redis,omitzero"`
@@ -176,6 +177,17 @@ func buildEngine(dir string) (agent.Engine, error) {
 	if err != nil {
 		return e, err
 	}
-	e.Registry, err = skills.Catalog(sources, skills.Reconcile(amounts), kb, metrics, incident, skills.Redis(redisRead), skills.WebSocket(socketRead), review)
+	reports := skills.SampleReports()
+	if cfg.Reports != nil {
+		reports, err = loadArtifacts(dir, ".ndjson", cfg.Reports)
+		if err != nil {
+			return e, err
+		}
+	}
+	delivery, err := skills.Delivery(reports)
+	if err != nil {
+		return e, err
+	}
+	e.Registry, err = skills.Catalog(sources, skills.Reconcile(amounts), kb, metrics, incident, skills.Redis(redisRead), skills.WebSocket(socketRead), review, delivery)
 	return e, err
 }

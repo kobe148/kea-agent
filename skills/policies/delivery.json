@@ -1,0 +1,6 @@
+{
+  "name":"delivery",
+  "edition":"1",
+  "description":"Identify failures, incomplete reports and skipped required Go tests.",
+  "roles":{"release_engineer":["test_report"]}
+}
