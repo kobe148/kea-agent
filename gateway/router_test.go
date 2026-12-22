@@ -91,3 +91,30 @@ func TestPerAttemptPrice(t *testing.T) {
 		t.Fatal(c, err)
 	}
 }
+
+func TestFailoverCannotChangeHistory(t *testing.T) {
+	p := agent.Prompt{Allowed: []string{"api", "page"}, History: []string{"prior"},
+		Recent:  []agent.Turn{{Outcome: "known", Tools: []string{"review"}}},
+		Earlier: map[string]int{"known": 1}}
+	first := agent.ProviderFunc(func(_ context.Context, req agent.Prompt) (agent.Choice, error) {
+		req.History[0] = "other"
+		req.Recent[0].Outcome = "other"
+		req.Recent[0].Tools[0] = "other"
+		req.Earlier["known"] = 9
+		return agent.Choice{}, agent.ErrUnavailable
+	})
+	second := agent.ProviderFunc(func(_ context.Context, req agent.Prompt) (agent.Choice, error) {
+		if req.History[0] != "prior" || req.Recent[0].Outcome != "known" ||
+			req.Recent[0].Tools[0] != "review" || req.Earlier["known"] != 1 {
+			t.Error("previous route changed the fallback prompt")
+		}
+		return agent.Choice{Tool: "page"}, nil
+	})
+	r, err := NewRouter(Route{Provider: first, Parallel: 1, PerSecond: 10}, Route{Provider: second, Parallel: 1, PerSecond: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Choose(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+}

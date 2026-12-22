@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"time"
 
@@ -88,9 +89,16 @@ func (r *Router) Choose(ctx context.Context, p agent.Prompt) (agent.Choice, erro
 			case <-time.After(50 * time.Millisecond):
 			}
 		}
-		// A provider may not mutate the original candidates seen by the next route.
+		// Each route gets a private copy, including the nested per-turn
+		// tool lists. A failing SDK must not affect a later decision.
 		request := p
 		request.Allowed = slices.Clone(p.Allowed)
+		request.History = slices.Clone(p.History)
+		request.Recent = slices.Clone(p.Recent)
+		for j := range request.Recent {
+			request.Recent[j].Tools = slices.Clone(p.Recent[j].Tools)
+		}
+		request.Earlier = maps.Clone(p.Earlier)
 		started := time.Now()
 		c, err := route.call(ctx, request)
 		total.Attempts += c.Attempts
