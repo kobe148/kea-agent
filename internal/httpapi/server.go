@@ -17,14 +17,15 @@ import (
 )
 
 type api struct {
-	service *control.Service
-	access  *control.Access
+	requests, streams chan struct{}
+	service           *control.Service
+	access            *control.Access
 }
 
 type endpoint func(http.ResponseWriter, *http.Request, control.Principal) error
 
 func Handler(s *control.Service, access *control.Access) http.Handler {
-	a := api{service: s, access: access}
+	a := api{service: s, access: access, requests: make(chan struct{}, 64), streams: make(chan struct{}, 16)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("POST /v1/runs", a.auth(a.submit))
@@ -51,6 +52,14 @@ func (a api) auth(next endpoint) http.HandlerFunc {
 		p, err := a.access.Authenticate(strings.TrimPrefix(values[0], "Bearer "))
 		if err != nil {
 			unauthorized(w)
+			return
+		}
+		// Bound active application handlers before they can queue on SQLite.
+		select {
+		case a.requests <- struct{}{}:
+			defer func() { <-a.requests }()
+		default:
+			writeError(w, agent.ErrLimit)
 			return
 		}
 		if err = next(w, r, p); err != nil {
@@ -212,6 +221,14 @@ func (a api) cancel(w http.ResponseWriter, r *http.Request, p control.Principal)
 // keep a DB connection while writing to the client. If access is revoked
 // after HTTP headers have been flushed, close instead of mixing JSON and SSE.
 func (a api) stream(w http.ResponseWriter, r *http.Request, p control.Principal) error {
+	// Reserve request capacity for cancellation and approval even when all
+	// permitted SSE streams are occupied by slow or disconnected clients.
+	select {
+	case a.streams <- struct{}{}:
+		defer func() { <-a.streams }()
+	default:
+		return agent.ErrLimit
+	}
 	var after int64
 	if ids := r.Header.Values("Last-Event-ID"); len(ids) > 0 {
 		n, err := strconv.ParseInt(ids[0], 10, 64)

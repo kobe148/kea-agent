@@ -148,3 +148,32 @@ func TestRevokedStreamCloses(t *testing.T) {
 	}
 	check(t, x.do(t, loc, "", ""), 401)
 }
+
+func TestSlowSubscribersCannotStarveCancellation(t *testing.T) {
+	x := newSite(t)
+	res := x.do(t, "/v1/runs", request, "")
+	loc := res.Header.Get("Location")
+	check(t, res, 201)
+	check(t, x.do(t, loc+"/input", amendment, ""), 200)
+	check(t, x.do(t, loc+"/events", "", "200"), 400)
+	var streams []*http.Response
+	for range 16 {
+		stream := x.do(t, loc+"/events", "", "")
+		if stream.StatusCode != http.StatusOK {
+			t.Fatal(stream.StatusCode)
+		}
+		streams = append(streams, stream)
+		defer stream.Body.Close()
+	}
+	denied := x.do(t, loc+"/events", "", "")
+	if denied.Header.Get("Retry-After") != "1" {
+		t.Fatal("no backoff")
+	}
+	check(t, denied, 429)
+	check(t, x.do(t, loc+"/cancel", `{"version":2}`, ""), 200)
+	for _, stream := range streams {
+		if !strings.Contains(check(t, stream, 200), "run.cancelled") {
+			t.Fatal("cancellation not delivered")
+		}
+	}
+}
