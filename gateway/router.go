@@ -1,0 +1,104 @@
+package gateway
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/kobe148/kea-agent/agent"
+	"golang.org/x/time/rate"
+)
+
+// Route gives each operator-configured upstream a bounded concurrency and
+// request rate. A full upstream rejects immediately rather than adding a
+// second, unbounded queue underneath the task scheduler.
+type Route struct {
+	Provider  agent.Provider
+	Parallel  int
+	PerSecond int
+}
+
+type upstream struct {
+	provider agent.Provider
+	slots    chan struct{}
+	rate     *rate.Limiter
+}
+
+// Router tries at most two configured routes, in order. Authentication,
+// schema errors, unexpected tool names and cancellation never fail over.
+type Router struct{ routes []upstream }
+
+func NewRouter(routes ...Route) (*Router, error) {
+	if len(routes) == 0 || len(routes) > 2 {
+		return nil, agent.ErrPolicy
+	}
+	r := new(Router)
+	for _, c := range routes {
+		if c.Provider == nil || c.Parallel < 1 || c.Parallel > 128 || c.PerSecond < 1 || c.PerSecond > 10000 {
+			return nil, agent.ErrPolicy
+		}
+		r.routes = append(r.routes, upstream{provider: c.Provider, slots: make(chan struct{}, c.Parallel),
+			rate: rate.NewLimiter(rate.Limit(c.PerSecond), min(c.Parallel, c.PerSecond))})
+	}
+	return r, nil
+}
+
+func (u upstream) call(ctx context.Context, p agent.Prompt) (agent.Choice, error) {
+	select {
+	case u.slots <- struct{}{}:
+		defer func() { <-u.slots }()
+	default:
+		return agent.Choice{}, agent.ErrUnavailable
+	}
+	if !u.rate.Allow() {
+		return agent.Choice{}, agent.ErrUnavailable
+	}
+	c, err := u.provider.Choose(ctx, p)
+	c.Attempts = 1
+	return c, err
+}
+
+func (r *Router) Choose(ctx context.Context, p agent.Prompt) (agent.Choice, error) {
+	var total agent.Choice
+	for i, route := range r.routes {
+		if err := ctx.Err(); err != nil {
+			return total, err
+		}
+		if i != 0 {
+			// A short, cancellable delay avoids immediately amplifying a 429/5xx.
+			select {
+			case <-ctx.Done():
+				return total, ctx.Err()
+			case <-time.After(50 * time.Millisecond):
+			}
+		}
+		// A provider may not mutate the original candidates seen by the next route.
+		request := p
+		request.Allowed = slices.Clone(p.Allowed)
+		c, err := route.call(ctx, request)
+		total.Attempts += c.Attempts
+		if c.Attempts > 0 {
+			total.Model = c.Model
+		}
+		if c.InputTokens < 0 || c.OutputTokens < 0 || c.InputTokens > 1<<24 || c.OutputTokens > 1<<24 {
+			return total, agent.ErrProvider
+		}
+		total.InputTokens += c.InputTokens
+		total.OutputTokens += c.OutputTokens
+		if ctx.Err() != nil {
+			return total, ctx.Err()
+		}
+		if err == nil {
+			if !slices.Contains(p.Allowed, c.Tool) {
+				return total, agent.ErrProvider
+			}
+			total.Tool = c.Tool
+			return total, nil
+		}
+		if !errors.Is(err, agent.ErrUnavailable) {
+			return total, err
+		}
+	}
+	return total, agent.ErrUnavailable
+}
