@@ -18,6 +18,8 @@ type Engine struct {
 	// or an unauthorized tool always stops the task.
 	Fallback bool
 	Timeout  time.Duration
+	// PromptBytes bounds the serialized business prompt, excluding provider framing.
+	PromptBytes int
 }
 
 func (e Engine) authorize(ctx context.Context, q Query) error {
@@ -31,7 +33,7 @@ func (e Engine) authorize(ctx context.Context, q Query) error {
 }
 
 // choose makes the safe path independent of the model. The provider may see
-// only a copy of the allowed names and previously used tool names. Its reply
+// only allowed names and bounded, structured history. Its reply
 // is a proposal and cannot change the workflow or grant authority.
 func (e Engine) choose(ctx context.Context, t Task, d Decision) (Choice, string, error) {
 	first := Choice{Tool: d.Options[0]}
@@ -41,9 +43,9 @@ func (e Engine) choose(ctx context.Context, t Task, d Decision) (Choice, string,
 	if e.Provider == nil {
 		return first, "rule", nil
 	}
-	p := Prompt{Skill: t.Input.Skill, Role: d.Role, Allowed: slices.Clone(d.Options), Hint: d.Hint}
-	for _, s := range t.Steps {
-		p.History = append(p.History, s.Fact.Tool)
+	p, err := BuildPrompt(t, d, e.PromptBytes)
+	if err != nil {
+		return Choice{}, "", err
 	}
 	c, err := e.Provider.Choose(ctx, p)
 	if ctx.Err() != nil {

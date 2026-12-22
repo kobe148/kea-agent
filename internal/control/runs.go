@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json/v2"
 	"errors"
-	"uuid"
 
 	"github.com/kobe148/kea-agent/agent"
 )
@@ -40,7 +39,7 @@ func (s *Service) Submit(ctx context.Context, p Principal, key string, in agent.
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
-		task, err := s.engine.Registry.Start(uuid.NewV4().String(), p.owner, in)
+		task, err := s.prepare(ctx, tx, p.owner, in)
 		if err != nil {
 			return err
 		}
@@ -58,6 +57,12 @@ func (s *Service) Submit(ctx context.Context, p Principal, key string, in agent.
    VALUES(?,?,?,?,?,?,?,?,'',1,0,0,?,?,?)`, task.ID, p.owner.Tenant, p.owner.Actor, key, fingerprint, raw, digest(raw), next.Status, r.Created, r.Updated, r.Deadline)
 		if err != nil {
 			return err
+		}
+		if in.Thread != "" {
+			_, err = tx.ExecContext(ctx, `INSERT INTO turns(run_id,tenant,actor,skill,ref,thread) VALUES(?,?,?,?,?,?)`, task.ID, p.owner.Tenant, p.owner.Actor, in.Skill, in.Ref, in.Thread)
+			if err != nil {
+				return err
+			}
 		}
 		created = true
 		return s.append(ctx, tx, r, agent.Event{Kind: "run.created", Code: next.Reason})
@@ -145,6 +150,7 @@ func (s *Service) Amend(ctx context.Context, p Principal, id string, a Amendment
 		if next.Status != agent.Ready {
 			return agent.ErrInput
 		}
+		task.WindowSource = r.Task.WindowSource
 		r.Task, r.Next = task, next
 		return nil
 	})

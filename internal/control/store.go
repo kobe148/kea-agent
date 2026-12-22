@@ -44,6 +44,11 @@ CREATE TABLE IF NOT EXISTS runs(
  UNIQUE(tenant,actor,idem)
 );
 CREATE INDEX IF NOT EXISTS runs_ready ON runs(status,updated_ms,lease_ms);
+CREATE TABLE IF NOT EXISTS turns(
+ ordinal INTEGER PRIMARY KEY, run_id TEXT NOT NULL UNIQUE REFERENCES runs(id),
+ tenant TEXT NOT NULL, actor TEXT NOT NULL, skill TEXT NOT NULL, ref TEXT NOT NULL, thread TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS turns_scope ON turns(tenant,actor,skill,ref,thread,ordinal DESC);
 CREATE TABLE IF NOT EXISTS events(
  run_id TEXT NOT NULL REFERENCES runs(id), seq INTEGER NOT NULL,
  at_ms INTEGER NOT NULL, attempt INTEGER NOT NULL, version INTEGER NOT NULL,

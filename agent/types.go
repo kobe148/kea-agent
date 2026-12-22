@@ -18,22 +18,25 @@ type Owner struct {
 // Input is an immutable business request during execution. Reported is an
 // integer in the skill's smallest unit. A missing value is distinct from zero.
 type Input struct {
-	Skill    string `json:"skill"`
-	Ref      string `json:"ref"`
-	Window   string `json:"window,omitempty"`
-	Reported *int64 `json:"reported,omitzero"`
-	Question string `json:"question,omitempty"`
-	Thread   string `json:"thread,omitempty"`
+	Skill       string `json:"skill"`
+	Ref         string `json:"ref"`
+	Window      string `json:"window,omitempty"`
+	Reported    *int64 `json:"reported,omitzero"`
+	Question    string `json:"question,omitempty"`
+	Thread      string `json:"thread,omitempty"`
+	ReuseWindow bool   `json:"reuse_window,omitzero"`
 }
 
 // Task contains only the checkpoint needed to replay the domain decisions.
 // Attempt counters and lease ownership belong to the storage layer.
 type Task struct {
-	ID      string `json:"id"`
-	Owner   Owner  `json:"owner"`
-	Input   Input  `json:"input"`
-	Edition string `json:"edition"`
-	Steps   []Step `json:"steps"`
+	ID           string `json:"id"`
+	Owner        Owner  `json:"owner"`
+	Input        Input  `json:"input"`
+	Edition      string `json:"edition"`
+	Steps        []Step `json:"steps"`
+	WindowSource string `json:"window_source,omitempty"`
+	Memory       []Turn `json:"memory,omitempty"`
 }
 
 // Query is bound by the host. A tool never accepts a model-supplied tenant,
@@ -106,11 +109,13 @@ type Tool struct {
 // Prompt is deliberately narrower than Task. No access token, raw evidence,
 // user ID or resource identifier goes to the planner.
 type Prompt struct {
-	Skill   string   `json:"skill"`
-	Role    string   `json:"role"`
-	Allowed []string `json:"allowed"`
-	Hint    string   `json:"hint,omitempty"`
-	History []string `json:"history"`
+	Skill   string         `json:"skill"`
+	Role    string         `json:"role"`
+	Allowed []string       `json:"allowed"`
+	Hint    string         `json:"hint,omitempty"`
+	History []string       `json:"history"`
+	Recent  []Turn         `json:"recent,omitempty"`
+	Earlier map[string]int `json:"earlier,omitempty"`
 }
 
 // Choice can name one tool only. Reported usage may be unknown on errors.
