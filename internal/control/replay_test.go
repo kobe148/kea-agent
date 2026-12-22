@@ -192,3 +192,64 @@ func TestTicketIdentityIsBoundToTrace(t *testing.T) {
 		t.Fatal("replacement ticket accepted", err)
 	}
 }
+
+// Memory and mutation paths must be at least as strict as reading the task.
+// A partial restore can leave a valid checkpoint with a missing event.
+func TestPartialHistoryCannotBeUsed(t *testing.T) {
+	for _, mode := range []string{"amend", "cancel", "memory"} {
+		t.Run(mode, func(t *testing.T) {
+			l := newLab(t, nil)
+			in := full()
+			in.Thread = "investigation"
+			if mode == "amend" {
+				in.Window = ""
+			}
+			r := l.submit(t, "old", in)
+			if mode == "memory" {
+				l.drain(t)
+			}
+			if _, err := l.s.db.Exec("DELETE FROM events WHERE seq=1"); err != nil {
+				t.Fatal(err)
+			}
+			var err error
+			switch mode {
+			case "amend":
+				_, err = l.s.Amend(t.Context(), l.p, r.Task.ID, Amendment{Version: 1, Window: full().Window})
+			case "cancel":
+				_, err = l.s.Cancel(t.Context(), l.p, r.Task.ID, 1)
+			case "memory":
+				in.Window, in.ReuseWindow = "", true
+				_, _, err = l.s.Submit(t.Context(), l.p, "new", in)
+			}
+			if !errors.Is(err, ErrCorrupt) {
+				t.Fatalf("accepted a broken history: %v", err)
+			}
+		})
+	}
+}
+
+func TestStopReasonMustMatchJournal(t *testing.T) {
+	l := newLab(t, func(context.Context, agent.Query) (agent.Fact, error) {
+		return agent.Fact{}, agent.ErrUnavailable
+	})
+	r := l.submit(t, "failed", full())
+	l.drain(t)
+	if _, err := l.s.db.Exec("UPDATE runs SET stop='access_denied'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.s.Get(t.Context(), l.p, r.Task.ID); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("altered failure reason accepted: %v", err)
+	}
+}
+
+func TestDatabaseConnectionSettings(t *testing.T) {
+	l := newLab(t, nil)
+	// Read the effective settings, not just the driver parameters. Losing
+	// them during a driver change would weaken crash and cross-handle tests.
+	for setting, want := range map[string]string{"journal_mode": "wal", "synchronous": "2", "foreign_keys": "1", "busy_timeout": "3000"} {
+		var got string
+		if err := l.s.db.QueryRow("PRAGMA " + setting).Scan(&got); err != nil || got != want {
+			t.Errorf("%s=%q want %q, err=%v", setting, got, want, err)
+		}
+	}
+}

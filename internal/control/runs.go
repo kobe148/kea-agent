@@ -186,6 +186,10 @@ func (s *Service) mutate(ctx context.Context, p Principal, id string, version in
 		if err != nil {
 			return err
 		}
+		// Even a non-executing mutation must not extend a damaged journal.
+		if _, err = readTrace(ctx, tx, r); err != nil {
+			return err
+		}
 		if r.Version != version {
 			return ErrConflict
 		}

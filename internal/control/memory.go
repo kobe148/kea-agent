@@ -40,6 +40,11 @@ func (s *Service) prepare(ctx context.Context, tx *sql.Tx, o agent.Owner, in age
 		if previous.Next.Status != agent.Done || previous.Task.Edition != task.Edition || previous.SourceChanged {
 			break
 		}
+		// The checkpoint alone is insufficient. A partial restore may have
+		// lost the evidence trail behind the remembered outcome or date.
+		if _, err = readTrace(ctx, tx, previous); err != nil {
+			return agent.Task{}, err
+		}
 		if i == 0 && in.ReuseWindow && in.Window == "" && past.Window != "" {
 			task.Input.Window = past.Window
 			task.WindowSource = id
