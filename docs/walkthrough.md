@@ -20,7 +20,7 @@ go build -o bin/kea ./cmd/kea
 ./bin/kea serve -dir var -addr 127.0.0.1:8090 -workers 2
 ```
 
-`init` 只创建新目录。第二次启动只用 `serve`。`var/owner.token` 只供客户端使用，服务端读取 `var/access.local.json` 中的高熵令牌 SHA-256 摘要及精确授权。把令牌当作密码管理。不要把整个目录打包、提交或发给其他人。示例服务只接受回环地址，`/healthz` 表示进程在响应，无法证明上游可用。
+`init` 只创建新目录。第二次启动只用 `serve`。`var/owner.token` 和 `var/reviewer.token` 分别给发起人和审批人使用，服务端读取 `var/access.local.json` 中的高熵令牌 SHA-256 摘要及精确授权。把令牌当作密码管理。不要把整个目录打包、提交或发给其他人。示例服务只接受回环地址，`/healthz` 表示进程在响应，无法证明上游可用。
 
 第二个终端执行下列命令。令牌经标准输入交给 curl，避免出现在命令行参数中。不要开启 shell 调试输出。
 
@@ -83,6 +83,8 @@ go test -count=1 -run 'TestExpiredWorker|TestCancellationDuringIO|TestCorruption
 | `GET /v1/runs/{id}/events` | 可选 `Last-Event-ID` | SSE 按序发送后续事件，等用户操作或进入终态时关闭 |
 
 同一个 `id` 只允许原主体访问。未认证返回 401，无对象权限提交返回 403，跨主体读取已有任务返回 404。JSON 请求上限 16 KiB，重复键、额外字段和越权的身份字段都会被拒绝。`review` 表示应交给人复核，`done` 只表示达到了该技能的证据标准。客户端应根据 `next.status` 判断状态。
+
+更多例子见 [故障审批与运维](operations.md) 和 [替换数据源](gateways.md)。
 
 ## 6. 从练习走向真实接入
 
