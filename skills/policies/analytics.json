@@ -1,0 +1,6 @@
+{
+  "name": "analytics",
+  "edition": "1",
+  "description": "Compare finalized daily gross receipts in USD cents.",
+  "roles": {"analyst": ["daily_delta"]}
+}

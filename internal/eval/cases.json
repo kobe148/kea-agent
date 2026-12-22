@@ -247,5 +247,39 @@
     "check": {
       "lookup.source": "knowledge/tfidf-v1"
     }
+  },
+  {
+    "name": "daily-trend",
+    "input": {
+      "skill": "analytics",
+      "ref": "payments",
+      "window": "2026-06-01"
+    },
+    "status": "done",
+    "reason": "increase",
+    "paths": [
+      "daily_delta"
+    ],
+    "check": {
+      "daily_delta.current": "12500",
+      "daily_delta.previous": "10000",
+      "daily_delta.direction": "1"
+    }
+  },
+  {
+    "name": "unsettled",
+    "input": {
+      "skill": "analytics",
+      "ref": "payments",
+      "window": "2026-06-02"
+    },
+    "status": "review",
+    "reason": "incomplete_window",
+    "paths": [
+      "daily_delta"
+    ],
+    "check": {
+      "daily_delta.final": "false"
+    }
   }
 ]
