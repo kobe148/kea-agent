@@ -27,7 +27,13 @@ func run(ctx context.Context, args []string) error {
 	if len(args) == 1 && args[0] == "demo" {
 		return demo(ctx)
 	}
-	return fmt.Errorf("usage: kea demo")
+	if len(args) > 0 {
+		switch args[0] {
+		case "init", "serve", "step":
+			return service(ctx, args)
+		}
+	}
+	return fmt.Errorf("usage: kea demo | init | serve | step")
 }
 
 func printJSON(v any) error {
