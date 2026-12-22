@@ -93,7 +93,7 @@ func (s *Service) candidate(ctx context.Context, tx *sql.Tx, now int64) (string,
 // or process death. Units bound opportunities to spend, not currency.
 func (s *Service) reserve(ctx context.Context, tx *sql.Tx, r *Run, now time.Time) (int64, error) {
 	charge := int64(1)
-	if len(r.Next.Options) > 1 && s.engine.Provider != nil {
+	if s.engine.NeedsModel(r.Task, r.Next) {
 		charge += s.limits.ModelUnits
 	}
 	if r.Units+charge > s.limits.RunUnits {

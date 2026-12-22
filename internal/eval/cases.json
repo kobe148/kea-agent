@@ -281,5 +281,65 @@
     "check": {
       "daily_delta.final": "false"
     }
+  },
+  {
+    "name": "propose-ticket",
+    "input": {
+      "skill": "incident",
+      "ref": "checkout",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "approval",
+    "reason": "propose_ticket",
+    "paths": [
+      "traffic/latency/symptoms/changes",
+      "latency/traffic/changes/symptoms",
+      "traffic/latency/changes/symptoms",
+      "latency/traffic/symptoms/changes"
+    ]
+  },
+  {
+    "name": "below-threshold",
+    "input": {
+      "skill": "incident",
+      "ref": "checkout",
+      "window": "2026-06-01T12:05:00Z"
+    },
+    "status": "done",
+    "reason": "below_threshold",
+    "paths": [
+      "traffic/latency",
+      "latency/traffic"
+    ]
+  },
+  {
+    "name": "uncorroborated",
+    "input": {
+      "skill": "incident",
+      "ref": "checkout",
+      "window": "2026-06-01T12:10:00Z"
+    },
+    "status": "review",
+    "reason": "uncorroborated",
+    "paths": [
+      "traffic/latency/symptoms/changes",
+      "latency/traffic/changes/symptoms",
+      "traffic/latency/changes/symptoms",
+      "latency/traffic/symptoms/changes"
+    ]
+  },
+  {
+    "name": "small-sample",
+    "input": {
+      "skill": "incident",
+      "ref": "checkout",
+      "window": "2026-06-01T12:15:00Z"
+    },
+    "status": "review",
+    "reason": "small_sample",
+    "paths": [
+      "traffic/latency",
+      "latency/traffic"
+    ]
   }
 ]

@@ -43,6 +43,12 @@ func NewRegistry(tools []Tool, skills []Skill) (*Registry, error) {
 				return nil, ErrPolicy
 			}
 		}
+		for role, member := range s.Agents {
+			if !ValidName(role) || !member.valid() {
+				return nil, ErrPolicy
+			}
+		}
+		s.Agents = maps.Clone(s.Agents)
 		s.Tools = slices.Clone(s.Tools)
 		r.skills[s.Name] = s
 	}
@@ -102,7 +108,7 @@ func (r *Registry) Replay(t Task) (Decision, error) {
 		d := s.Decide(t.Input, t.Steps[:i:i])
 		switch d.Status {
 		case Ready:
-			if i >= MaxSteps || !ValidName(d.Role) || len(d.Options) == 0 || d.Answer != "" {
+			if !s.withinBudget(d.Role, t.Steps[:i]) || i >= MaxSteps || !ValidName(d.Role) || len(d.Options) == 0 || d.Answer != "" {
 				return Decision{}, ErrPolicy
 			}
 			for j, n := range d.Options {

@@ -93,6 +93,7 @@ type Decision struct {
 // Skill is versioned because replaying a checkpoint under a different decision
 // rule may change its meaning. Decide and Validate must be pure and deterministic.
 type Skill struct {
+	Agents        map[string]Specialist
 	Name, Edition string
 	Tools         []string
 	Validate      func(Input) error
@@ -150,6 +151,7 @@ func (f ProviderFunc) Choose(ctx context.Context, p Prompt) (Choice, error) { re
 // Event carries trace metadata only. Persisted events must never include
 // provider error bodies, private prompts, credentials or unfiltered results.
 type Event struct {
+	From         string      `json:"from_role,omitempty"`
 	Calls        []ModelCall `json:"model_calls,omitempty"`
 	Units        int64       `json:"reserved_units,omitzero"`
 	Kind         string      `json:"kind"`

@@ -103,11 +103,13 @@ func (e Engine) Advance(ctx context.Context, t Task, emit Emit) (Transition, err
 	if err = e.authorize(ctx, query(t, d, "")); err != nil {
 		return Transition{}, err
 	}
-	if err = send(Event{Kind: "step.started"}); err != nil {
+	delegated, action, from := e.delegate(t, d)
+	if err = send(Event{Kind: "step.started", From: from}); err != nil {
 		return Transition{}, err
 	}
 	start := time.Now()
-	c, by, planErr := e.choose(ctx, t, d)
+	e.Provider = e.planner(t, d)
+	c, by, planErr := e.choose(ctx, delegated, action)
 	if c.Attempts < 0 || len(c.Calls) > 2 || c.InputTokens < 0 || c.OutputTokens < 0 || len(c.Model) > 128 {
 		return Transition{}, ErrProvider
 	}

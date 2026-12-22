@@ -37,6 +37,7 @@ func initDir(dir string) error {
 		owner.Read = append(owner.Read, control.Resource{Skill: "reconcile", Ref: ref})
 	}
 	owner.Read = append(owner.Read, control.Resource{Skill: "knowledge", Ref: "runbooks"}, control.Resource{Skill: "analytics", Ref: "payments"})
+	owner.Read = append(owner.Read, control.Resource{Skill: "incident", Ref: "checkout"})
 	b, err := json.Marshal([]control.Account{owner})
 	if err != nil {
 		return err

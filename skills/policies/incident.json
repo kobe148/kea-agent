@@ -1,0 +1,9 @@
+{
+  "name": "incident",
+  "edition": "1",
+  "description": "Check request signals and request human approval for a local investigation ticket.",
+  "roles": {
+    "signals": ["traffic", "latency"],
+    "investigation": ["symptoms", "changes"]
+  }
+}

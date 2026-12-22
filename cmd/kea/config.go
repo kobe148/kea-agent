@@ -17,11 +17,12 @@ import (
 // offline setup. A configured but invalid file fails startup, never quietly
 // substituting synthetic evidence or silently sending data to another host.
 type RuntimeConfig struct {
-	Metrics      []skills.DailyPair `json:"metrics,omitempty"`
-	Models       []ModelRoute       `json:"models,omitempty"`
-	RuleFallback bool               `json:"rule_fallback,omitzero"`
-	Amounts      *Endpoint          `json:"amounts_mcp,omitzero"`
-	Documents    []skills.Document  `json:"documents,omitempty"`
+	Incidents    []skills.IncidentSample `json:"incidents,omitempty"`
+	Metrics      []skills.DailyPair      `json:"metrics,omitempty"`
+	Models       []ModelRoute            `json:"models,omitempty"`
+	RuleFallback bool                    `json:"rule_fallback,omitzero"`
+	Amounts      *Endpoint               `json:"amounts_mcp,omitzero"`
+	Documents    []skills.Document       `json:"documents,omitempty"`
 }
 
 type Endpoint struct {
@@ -113,6 +114,14 @@ func buildEngine(dir string) (agent.Engine, error) {
 	if err != nil {
 		return e, err
 	}
-	e.Registry, err = skills.Catalog(sources, skills.Reconcile(amounts), kb, metrics)
+	incidents := cfg.Incidents
+	if incidents == nil {
+		incidents = skills.SampleIncidents()
+	}
+	incident, err := skills.Incident(incidents)
+	if err != nil {
+		return e, err
+	}
+	e.Registry, err = skills.Catalog(sources, skills.Reconcile(amounts), kb, metrics, incident)
 	return e, err
 }
