@@ -144,3 +144,51 @@ func TestLegacyTraceMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestOneReceiptCannotReplaceAnother(t *testing.T) {
+	l := newLab(t, nil)
+	ctx := t.Context()
+	r := l.submit(t, "substitute", full())
+	lease, ok, err := l.s.claim(ctx)
+	if err != nil || !ok {
+		t.Fatal(err)
+	}
+	tr, err := l.s.engine.Advance(ctx, lease.Task, func(c context.Context, v agent.Event) error { return l.s.progress(c, lease, &v) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Same tool, time, unit and legal value. Only the receipt link differs.
+	tr.Task.Steps[0].Fact.Values["amount"] = "250"
+	if err = l.s.finish(ctx, lease, tr, nil); !errors.Is(err, agent.ErrEvidence) {
+		t.Fatal("substituted before commit", err)
+	}
+	tr.Task.Steps[0].Fact.Values["amount"] = "200"
+	if err = l.s.finish(ctx, lease, tr, nil); err != nil {
+		t.Fatal(err)
+	}
+	l.drain(t)
+	final := l.get(t, r.Task.ID)
+	// Simulate restoring a different checkpoint with its own valid checksum.
+	final.Task.Steps[0].Fact.Values["amount"] = "250"
+	final.Task.Steps[2].Fact.Values["amount"] = "250" // preserves status and reason as well
+	raw, _ := encode(final.Task)
+	if _, err = l.s.db.Exec("UPDATE runs SET task=?,checksum=? WHERE id=?", raw, digest(raw), r.Task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = l.s.Get(ctx, l.p, r.Task.ID); !errors.Is(err, ErrCorrupt) {
+		t.Fatal("substituted after commit", err)
+	}
+}
+
+func TestTicketIdentityIsBoundToTrace(t *testing.T) {
+	l := pending(t)
+	if _, err := l.s.Resolve(t.Context(), l.reviewer, l.id, l.vote); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.s.db.Exec("UPDATE tickets SET id='different'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.s.Get(t.Context(), l.p, l.id); !errors.Is(err, ErrCorrupt) {
+		t.Fatal("replacement ticket accepted", err)
+	}
+}

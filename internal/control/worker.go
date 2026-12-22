@@ -135,11 +135,16 @@ func (s *Service) finish(ctx context.Context, r Run, tr agent.Transition, cause 
 			return agent.ErrEvidence
 		}
 		current := trace.Spans[len(trace.Spans)-1]
-		if current.ID != r.Attempts || current.State != "incomplete" || !matches(current, tr.Task.Steps[len(r.Task.Steps)]) {
+		if current.ID != r.Attempts || current.State != "incomplete" || !matches(current, tr.Task.Steps[len(r.Task.Steps)]) || current.Events[len(current.Events)-1].Proof == "" {
 			return agent.ErrEvidence
 		}
 		next, err := s.engine.Registry.Replay(tr.Task)
 		if err != nil {
+			return err
+		}
+		// Replay can cross a deadline. Check again after validation, immediately
+		// before updating the checkpoint in the same write transaction.
+		if err := s.live(ctx, tx, r); err != nil {
 			return err
 		}
 		r.Task, r.Next = tr.Task, next

@@ -252,5 +252,13 @@ func (s *Service) commit(ctx context.Context, tx *sql.Tx, r *Run, kind string) e
 	}
 	r.Version++
 	r.leaseUntil = 0
-	return s.append(ctx, tx, *r, agent.Event{Kind: kind, Code: r.Next.Reason, Step: len(r.Task.Steps)})
+	outcome := agent.Event{Kind: kind, Code: r.Next.Reason, Step: len(r.Task.Steps)}
+	if r.Action != nil {
+		b, err := encode(r.Action)
+		if err != nil {
+			return err
+		}
+		outcome.Proof = digest(b)
+	}
+	return s.append(ctx, tx, *r, outcome)
 }

@@ -137,6 +137,12 @@ func readTrace(ctx context.Context, tx *sql.Tx, r Run) (Trace, error) {
 			}
 			version = 1
 		case "run.amended", "run.halted", "run.cancelled", "approval.decided":
+			if ev.Kind == "approval.decided" {
+				b, err := encode(r.Action)
+				if r.Action == nil || err != nil || ev.Proof != "" && ev.Proof != digest(b) {
+					return Trace{}, ErrCorrupt
+				}
+			}
 			version++
 			if current != nil {
 				current.State = ev.Kind
@@ -199,6 +205,13 @@ func matches(span Span, step agent.Step) bool {
 	}
 	for i, ev := range span.Events {
 		if ev.Kind != order[i] || ev.Role != step.Role || ev.Code != "" || i > 0 && ev.Tool != step.Fact.Tool {
+			return false
+		}
+	}
+	// Older offline journals predate receipt checksums. New commits require one.
+	if proof := span.Events[4].Proof; proof != "" {
+		checksum, err := step.Checksum()
+		if err != nil || proof != checksum {
 			return false
 		}
 	}

@@ -2,6 +2,9 @@ package agent
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json/v2"
 	"errors"
 	"maps"
 	"slices"
@@ -155,13 +158,28 @@ func (e Engine) Advance(ctx context.Context, t Task, emit Emit) (Transition, err
 	if err != nil {
 		return Transition{}, err
 	}
-	if err = send(Event{Kind: "step.verified", Tool: c.Tool}); err != nil {
+	proof, err := t.Steps[step-1].Checksum()
+	if err != nil {
+		return Transition{}, ErrEvidence
+	}
+	if err = send(Event{Kind: "step.verified", Tool: c.Tool, Proof: proof}); err != nil {
 		return Transition{}, err
 	}
 	if err = ctx.Err(); err != nil {
 		return Transition{}, err
 	}
 	return Transition{Task: t, Next: next}, nil
+}
+
+// Checksum links the validated fact to its own trace event. The encoding
+// orders map keys so the same receipt can be checked after a restart.
+func (s Step) Checksum() (string, error) {
+	b, err := json.Marshal(s, json.Deterministic(true))
+	if err != nil {
+		return "", err
+	}
+	hash := sha256.Sum256(b)
+	return hex.EncodeToString(hash[:]), nil
 }
 
 // Run drives a local, synchronous loop. It returns the last verified

@@ -35,6 +35,9 @@ func (s *Service) Submit(ctx context.Context, p Principal, key string, in agent.
 				return ErrConflict
 			}
 			r, err = s.owned(ctx, tx, d, p, id)
+			if err == nil {
+				_, err = readTrace(ctx, tx, r)
+			}
 			return err
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
@@ -105,6 +108,9 @@ func (s *Service) Get(ctx context.Context, p Principal, id string) (Run, error) 
 	err := s.inTx(ctx, func(tx *sql.Tx, d directory) error {
 		var err error
 		r, err = s.owned(ctx, tx, d, p, id)
+		if err == nil {
+			_, err = readTrace(ctx, tx, r)
+		}
 		return err
 	})
 	if err != nil {
@@ -212,6 +218,13 @@ func (s *Service) Events(ctx context.Context, p Principal, id string, after int6
 			return err
 		}
 		status = r.Next.Status
+		tr, err := readTrace(ctx, tx, r)
+		if err != nil {
+			return err
+		}
+		if after > tr.Entries {
+			return agent.ErrInput
+		}
 		rows, err := tx.QueryContext(ctx, `SELECT seq,at_ms,attempt,version,event FROM events WHERE run_id=? AND seq>? ORDER BY seq LIMIT 64`, id, after)
 		if err != nil {
 			return err
