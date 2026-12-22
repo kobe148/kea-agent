@@ -127,6 +127,7 @@ func (s *Service) inTx(ctx context.Context, fn func(*sql.Tx, directory) error) e
 // Run is a verified projection. Never store a model's answer as truth. The
 // decision is derived again from the checkpoint and an optional host stop.
 type Run struct {
+	Action     *Receipt       `json:"action,omitzero"`
 	Task       agent.Task     `json:"task"`
 	Next       agent.Decision `json:"next"`
 	Version    int64          `json:"version"`
@@ -181,7 +182,11 @@ func (s *Service) load(ctx context.Context, tx *sql.Tx, id string) (Run, error) 
 	if err != nil {
 		return Run{}, ErrCorrupt
 	}
-	if r.stop != "" {
+	if r.stop == "approved" || r.stop == "rejected" {
+		if err := loadReceipt(ctx, tx, &r); err != nil {
+			return Run{}, err
+		}
+	} else if r.stop != "" {
 		if r.Next.Status != agent.Ready && r.Next.Status != agent.Waiting && r.Next.Status != agent.Approval {
 			return Run{}, ErrCorrupt
 		}

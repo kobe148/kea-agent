@@ -25,6 +25,7 @@ type Account struct {
 	Owner     agent.Owner `json:"owner"`
 	TokenHash string      `json:"token_sha256"`
 	Read      []Resource  `json:"read"`
+	Approve   []Resource  `json:"approve,omitempty"`
 }
 
 // Principal is opaque outside this package. A token rotation invalidates old
@@ -35,8 +36,9 @@ type Principal struct {
 }
 
 type directory struct {
-	tokens map[string]agent.Owner
-	read   map[agent.Owner]map[Resource]bool
+	approve map[agent.Owner]map[Resource]bool
+	tokens  map[string]agent.Owner
+	read    map[agent.Owner]map[Resource]bool
 }
 
 type Access struct {
@@ -54,7 +56,7 @@ func TokenHash(token string) string {
 // Replace validates the entire new directory before an atomic swap. Empty
 // input revokes everyone. Invalid input leaves the previous grants intact.
 func (a *Access) Replace(accounts []Account) error {
-	d := directory{tokens: make(map[string]agent.Owner), read: make(map[agent.Owner]map[Resource]bool)}
+	d := directory{approve: make(map[agent.Owner]map[Resource]bool), tokens: make(map[string]agent.Owner), read: make(map[agent.Owner]map[Resource]bool)}
 	for _, acc := range accounts {
 		o := acc.Owner
 		digest, err := hex.DecodeString(acc.TokenHash)
@@ -67,6 +69,13 @@ func (a *Access) Replace(accounts []Account) error {
 		}
 		d.tokens[acc.TokenHash] = o
 		d.read[o] = make(map[Resource]bool)
+		d.approve[o] = make(map[Resource]bool)
+		for _, r := range acc.Approve {
+			if r.Skill != "incident" || !identifier.MatchString(r.Ref) || d.approve[o][r] {
+				return agent.ErrPolicy
+			}
+			d.approve[o][r] = true
+		}
 		for _, r := range acc.Read {
 			if !agent.ValidName(r.Skill) || !identifier.MatchString(r.Ref) || d.read[o][r] {
 				return agent.ErrPolicy

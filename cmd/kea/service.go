@@ -38,7 +38,9 @@ func initDir(dir string) error {
 	}
 	owner.Read = append(owner.Read, control.Resource{Skill: "knowledge", Ref: "runbooks"}, control.Resource{Skill: "analytics", Ref: "payments"})
 	owner.Read = append(owner.Read, control.Resource{Skill: "incident", Ref: "checkout"})
-	b, err := json.Marshal([]control.Account{owner})
+	reviewToken := rand.Text()
+	reviewer := control.Account{Owner: agent.Owner{Tenant: "demo", Actor: "reviewer"}, TokenHash: control.TokenHash(reviewToken), Approve: []control.Resource{{Skill: "incident", Ref: "checkout"}}}
+	b, err := json.Marshal([]control.Account{owner, reviewer})
 	if err != nil {
 		return err
 	}
@@ -48,7 +50,10 @@ func initDir(dir string) error {
 	if err := os.WriteFile(filepath.Join(dir, "owner.token"), []byte(token+"\n"), 0600); err != nil {
 		return err
 	}
-	fmt.Printf("initialized %s (private access file and owner.token)\n", dir)
+	if err := os.WriteFile(filepath.Join(dir, "reviewer.token"), []byte(reviewToken+"\n"), 0600); err != nil {
+		return err
+	}
+	fmt.Printf("initialized %s (private access file, owner.token and reviewer.token)\n", dir)
 	return nil
 }
 

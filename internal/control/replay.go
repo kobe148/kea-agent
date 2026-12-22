@@ -132,7 +132,7 @@ func readTrace(ctx context.Context, tx *sql.Tx, r Run) (Trace, error) {
 				return Trace{}, ErrCorrupt
 			}
 			version = 1
-		case "run.amended", "run.halted", "run.cancelled":
+		case "run.amended", "run.halted", "run.cancelled", "approval.decided":
 			version++
 			if current != nil {
 				current.State = ev.Kind

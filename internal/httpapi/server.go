@@ -31,6 +31,8 @@ func Handler(s *control.Service, access *control.Access) http.Handler {
 	mux.HandleFunc("GET /v1/runs/{id}", a.auth(a.get))
 	mux.HandleFunc("GET /v1/runs/{id}/replay", a.auth(a.replay))
 	mux.HandleFunc("GET /v1/metrics", a.auth(a.metrics))
+	mux.HandleFunc("GET /v1/approvals/{id}", a.auth(a.offer))
+	mux.HandleFunc("POST /v1/approvals/{id}", a.auth(a.resolve))
 	mux.HandleFunc("POST /v1/runs/{id}/input", a.auth(a.amend))
 	mux.HandleFunc("POST /v1/runs/{id}/cancel", a.auth(a.cancel))
 	mux.HandleFunc("GET /v1/runs/{id}/events", a.auth(a.stream))
@@ -135,6 +137,28 @@ func (a api) get(w http.ResponseWriter, r *http.Request, p control.Principal) er
 		return err
 	}
 	reply(w, 200, run)
+	return nil
+}
+
+func (a api) offer(w http.ResponseWriter, r *http.Request, p control.Principal) error {
+	offer, err := a.service.Proposal(r.Context(), p, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	reply(w, 200, offer)
+	return nil
+}
+
+func (a api) resolve(w http.ResponseWriter, r *http.Request, p control.Principal) error {
+	var v control.Vote
+	if err := decode(w, r, &v); err != nil {
+		return err
+	}
+	receipt, err := a.service.Resolve(r.Context(), p, r.PathValue("id"), v)
+	if err != nil {
+		return err
+	}
+	reply(w, 200, receipt)
 	return nil
 }
 

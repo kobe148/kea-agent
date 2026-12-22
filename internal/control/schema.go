@@ -22,7 +22,7 @@ func initialize(ctx context.Context, db *sql.DB) error {
 	if version > 1 {
 		return ErrCorrupt
 	}
-	if _, err = tx.ExecContext(ctx, schema+capacitySchema); err != nil {
+	if _, err = tx.ExecContext(ctx, schema+capacitySchema+approvalSchema); err != nil {
 		return err
 	}
 	if version == 0 {
