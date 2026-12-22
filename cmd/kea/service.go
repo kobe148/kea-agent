@@ -37,6 +37,7 @@ func initDir(dir string) error {
 	for _, ref := range []string{"order-42", "order-43", "order-44", "order-45", "order-46"} {
 		owner.Read = append(owner.Read, control.Resource{Skill: "reconcile", Ref: ref})
 	}
+	owner.Read = append(owner.Read, control.Resource{Skill: "knowledge", Ref: "runbooks"})
 	b, err := json.Marshal([]control.Account{owner})
 	if err != nil {
 		return err
@@ -101,7 +102,11 @@ func service(ctx context.Context, args []string) error {
 	if err := loadAccess(*dir, access); err != nil {
 		return err
 	}
-	r, err := skills.Registry(skills.Reconcile(skills.SampleAmounts))
+	kb, err := skills.Knowledge(skills.SampleDocuments())
+	if err != nil {
+		return err
+	}
+	r, err := skills.Registry(skills.Reconcile(skills.SampleAmounts), kb)
 	if err != nil {
 		return err
 	}
