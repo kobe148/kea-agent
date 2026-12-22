@@ -105,7 +105,11 @@ func service(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	s, err := control.Open(ctx, filepath.Join(*dir, "kea.sqlite"), access, engine)
+	limits := control.DefaultLimits()
+	if err := readPrivate(filepath.Join(*dir, "limits.local.json"), &limits); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	s, err := control.OpenWithLimits(ctx, filepath.Join(*dir, "kea.sqlite"), access, engine, limits)
 	if err != nil {
 		return err
 	}

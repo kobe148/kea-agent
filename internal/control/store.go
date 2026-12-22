@@ -32,6 +32,7 @@ type Service struct {
 	now      func() time.Time
 	lease    time.Duration
 	lifetime time.Duration
+	limits   Limits
 }
 
 const schema = `
@@ -59,7 +60,12 @@ CREATE TABLE IF NOT EXISTS events(
 // Open creates a private database in an operator-controlled directory.
 // Escape the path as a URI so a filename cannot inject SQLite pragmas.
 func Open(ctx context.Context, path string, a *Access, e agent.Engine) (*Service, error) {
-	if a == nil || e.Registry == nil || path == "" {
+	return OpenWithLimits(ctx, path, a, e, DefaultLimits())
+}
+
+// OpenWithLimits applies the supplied admission and budget policy at startup.
+func OpenWithLimits(ctx context.Context, path string, a *Access, e agent.Engine, limits Limits) (*Service, error) {
+	if a == nil || e.Registry == nil || path == "" || !limits.valid() {
 		return nil, agent.ErrPolicy
 	}
 	path, err := filepath.Abs(path)
@@ -86,14 +92,14 @@ func Open(ctx context.Context, path string, a *Access, e agent.Engine) (*Service
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err = db.ExecContext(ctx, schema); err != nil {
+	if _, err = db.ExecContext(ctx, schema+capacitySchema); err != nil {
 		db.Close()
 		return nil, err
 	}
 	if e.Timeout <= 0 {
 		e.Timeout = 5 * time.Second
 	}
-	return &Service{db: db, access: a, engine: e, now: time.Now, lease: e.Timeout + 5*time.Second, lifetime: 30 * time.Minute}, nil
+	return &Service{limits: limits, db: db, access: a, engine: e, now: time.Now, lease: e.Timeout + 5*time.Second, lifetime: 30 * time.Minute}, nil
 }
 
 func (s *Service) Close() error { return s.db.Close() }
@@ -122,6 +128,7 @@ type Run struct {
 	Next       agent.Decision `json:"next"`
 	Version    int64          `json:"version"`
 	Attempts   int64          `json:"attempts"`
+	Units      int64          `json:"reserved_units"`
 	Created    int64          `json:"created_ms"`
 	Updated    int64          `json:"updated_ms"`
 	Deadline   int64          `json:"deadline_ms"`
@@ -155,8 +162,8 @@ func (s *Service) load(ctx context.Context, tx *sql.Tx, id string) (Run, error) 
 	var o agent.Owner
 	var status agent.Status
 	err := tx.QueryRowContext(ctx, `SELECT task,checksum,tenant,actor,status,stop,version,attempt,lease_ms,
-  created_ms,updated_ms,deadline_ms FROM runs WHERE id=?`, id).
-		Scan(&raw, &checksum, &o.Tenant, &o.Actor, &status, &r.stop, &r.Version, &r.Attempts, &r.leaseUntil, &r.Created, &r.Updated, &r.Deadline)
+  created_ms,updated_ms,deadline_ms,coalesce((SELECT units FROM reservations WHERE run_id=runs.id),0) FROM runs WHERE id=?`, id).
+		Scan(&raw, &checksum, &o.Tenant, &o.Actor, &status, &r.stop, &r.Version, &r.Attempts, &r.leaseUntil, &r.Created, &r.Updated, &r.Deadline, &r.Units)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Run{}, ErrNotFound
 	}

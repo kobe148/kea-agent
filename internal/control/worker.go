@@ -18,10 +18,7 @@ func (s *Service) claim(ctx context.Context) (Run, bool, error) {
 	var found bool
 	err := s.inTx(ctx, func(tx *sql.Tx, d directory) error {
 		now := s.now()
-		var id string
-		err := tx.QueryRowContext(ctx, `SELECT id FROM runs WHERE
-   (status='ready' AND lease_ms<=?) OR (status IN ('waiting','approval','ready') AND deadline_ms<=?)
-   ORDER BY updated_ms,rowid LIMIT 1`, now.UnixMilli(), now.UnixMilli()).Scan(&id)
+		id, err := s.candidate(ctx, tx, now.UnixMilli())
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -50,6 +47,14 @@ func (s *Service) claim(ctx context.Context) (Run, bool, error) {
 		if r.stop != "" {
 			return s.commit(ctx, tx, &r, "run.halted")
 		}
+		units, err := s.reserve(ctx, tx, &r, now)
+		if errors.Is(err, agent.ErrLimit) {
+			r.halt("budget_exhausted")
+			return s.commit(ctx, tx, &r, "run.halted")
+		}
+		if err != nil {
+			return err
+		}
 		r.Attempts++
 		r.leaseUntil = min(r.Deadline, now.Add(s.lease).UnixMilli())
 		_, err = tx.ExecContext(ctx, `UPDATE runs SET attempt=?,lease_ms=? WHERE id=?`, r.Attempts, r.leaseUntil, id)
@@ -57,7 +62,7 @@ func (s *Service) claim(ctx context.Context) (Run, bool, error) {
 			return err
 		}
 		claimed = r
-		return s.append(ctx, tx, r, agent.Event{Kind: "step.claimed", Step: len(r.Task.Steps) + 1})
+		return s.append(ctx, tx, r, agent.Event{Kind: "step.claimed", Units: units, Step: len(r.Task.Steps) + 1})
 	})
 	if err != nil {
 		return Run{}, false, err

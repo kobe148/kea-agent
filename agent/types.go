@@ -138,6 +138,7 @@ func (f ProviderFunc) Choose(ctx context.Context, p Prompt) (Choice, error) { re
 // Event carries trace metadata only. Persisted events must never include
 // provider error bodies, private prompts, credentials or unfiltered results.
 type Event struct {
+	Units        int64  `json:"reserved_units,omitzero"`
 	Kind         string `json:"kind"`
 	Step         int    `json:"step,omitzero"`
 	Role         string `json:"role,omitempty"`

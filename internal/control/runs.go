@@ -39,6 +39,9 @@ func (s *Service) Submit(ctx context.Context, p Principal, key string, in agent.
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
+		if err := s.admit(ctx, tx, p.owner.Tenant); err != nil {
+			return err
+		}
 		task, err := s.prepare(ctx, tx, p.owner, in)
 		if err != nil {
 			return err
