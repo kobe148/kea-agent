@@ -25,6 +25,7 @@ eval: build
 
 e2e: build
 	$(PYTHON) -B scripts/scenarios.py ./bin/kea
+	$(PYTHON) -B scripts/tenants.py ./bin/kea
 	$(PYTHON) -B scripts/restart.py ./bin/kea
 	$(PYTHON) -B scripts/inflight.py ./bin/kea
 

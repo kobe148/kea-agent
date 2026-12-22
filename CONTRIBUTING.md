@@ -4,7 +4,7 @@
 
 ## 本地检查
 
-需要 Go 1.27.5、可运行 race detector 的工具链及 Python 3.10+。命令在仓库根目录运行。`make test` 只跑 Go 测试。`make verify` 会检查格式、依赖、vet、竞态、两组离线评测和三个独立进程演练，默认不使用外部模型、生产系统或 Docker。`make redis` 和 `make load` 单独触发，运行前阅读脚本的资源限制。
+需要 Go 1.27.5、可运行 race detector 的工具链及 Python 3.10+。命令在仓库根目录运行。`make test` 只跑 Go 测试。`make verify` 会检查格式、依赖、vet、竞态、两组离线评测和四个独立进程演练，默认不使用外部模型、生产系统或 Docker。`make redis` 和 `make load` 单独触发，运行前阅读脚本的资源限制。
 
 ## 新增技能
 

@@ -48,7 +48,7 @@ Initialize once. Keep `var` private. It contains credentials and a local SQLite 
 - [Engine](agent/engine.go) advances one verified step per call. [Registry](agent/registry.go) replays a checkpoint without contacting external tools.
 - [Scheduler](internal/control/schedule.go) limits pending work, allocates tenant turns and reserves budget. [Workers](internal/control/worker.go) fence stale completions using versions, attempts and expiring leases.
 - [Gateways](docs/gateways.md) support optional structured chat planning, a read-only MCP contract, a Redis node and a dedicated text echo service. Operators choose the endpoints.
-- [Validation](docs/validation.md) covers two deterministic routes, a local model, process crashes, concurrent votes and bounded HTTP bursts. Run `make verify` with Make, Python 3.10+ and a race-capable Go toolchain. Real Redis and load tests are opt-in.
+- [Validation](docs/validation.md) covers two deterministic routes, a local model, tenant isolation, process crashes, concurrent votes and bounded HTTP bursts. Run `make verify` with Make, Python 3.10+ and a race-capable Go toolchain. Real Redis and load tests are opt-in.
 
 ## Scope
 
