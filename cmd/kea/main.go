@@ -11,7 +11,6 @@ import (
 	"uuid"
 
 	"github.com/kobe148/kea-agent/agent"
-	"github.com/kobe148/kea-agent/skills"
 )
 
 func main() {
@@ -24,18 +23,17 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
-	if len(args) == 1 && args[0] == "demo" {
-		return demo(ctx)
-	}
 	if len(args) > 0 {
 		switch args[0] {
+		case "demo":
+			return demo(ctx, args[1:], printJSON)
 		case "eval":
 			return evaluate(ctx, args[1:])
 		case "init", "serve", "step":
 			return service(ctx, args)
 		}
 	}
-	return fmt.Errorf("usage: kea demo | init | serve | step | eval")
+	return fmt.Errorf("usage: kea demo [-list | skill] | init | serve | step | eval")
 }
 
 func printJSON(v any) error {
@@ -47,21 +45,49 @@ func printJSON(v any) error {
 	return err
 }
 
-// demo exercises the engine without a database, network access or API keys.
-// Each completed callback is one NDJSON event, so a consumer can stream it.
-func demo(ctx context.Context) error {
-	r, err := skills.Catalog(nil, skills.Reconcile(skills.SampleAmounts))
+// demo exercises the same catalog and role manifests as the service, with
+// synthetic inputs only. Stop at an approval proposal, never create a ticket.
+// Each callback is one NDJSON event followed by the final policy decision.
+func demo(ctx context.Context, args []string, write func(any) error) error {
+	examples := []agent.Input{
+		{Skill: "reconcile", Ref: "order-42", Window: "2026-06-01", Reported: new(int64(400))},
+		{Skill: "analytics", Ref: "payments", Window: "2026-06-01"},
+		{Skill: "incident", Ref: "checkout", Window: "2026-06-01T12:00:00Z"},
+		{Skill: "redis", Ref: "cache-gap"},
+		{Skill: "websocket", Ref: "slow-echo"},
+		{Skill: "knowledge", Ref: "runbooks", Question: "Redis 复制延迟"},
+		{Skill: "code_review", Ref: "batch"},
+		{Skill: "delivery", Ref: "build-partial"},
+	}
+	in := examples[0]
+	if len(args) > 1 {
+		return agent.ErrInput
+	}
+	if len(args) == 1 {
+		if args[0] == "-list" {
+			return write(examples)
+		}
+		for _, item := range examples {
+			if item.Skill == args[0] {
+				in = item
+				break
+			}
+		}
+		if in.Skill != args[0] {
+			return fmt.Errorf("unknown skill, see kea demo -list")
+		}
+	}
+	e, err := assemble("", RuntimeConfig{})
 	if err != nil {
 		return err
 	}
-	t, err := r.Start(uuid.NewV4().String(), agent.Owner{Tenant: "demo", Actor: "local"},
-		agent.Input{Skill: "reconcile", Ref: "order-42", Window: "2026-06-01", Reported: new(int64(400))})
+	t, err := e.Registry.Start(uuid.NewV4().String(), agent.Owner{Tenant: "demo", Actor: "local"}, in)
 	if err != nil {
 		return err
 	}
-	result, err := (agent.Engine{Registry: r}).Run(ctx, t, func(_ context.Context, v agent.Event) error { return printJSON(v) })
+	result, err := e.Run(ctx, t, func(_ context.Context, v agent.Event) error { return write(v) })
 	if err != nil {
 		return err
 	}
-	return printJSON(result.Next)
+	return write(result.Next)
 }

@@ -83,6 +83,14 @@ func buildEngine(dir string) (agent.Engine, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return agent.Engine{}, err
 	}
+	return assemble(dir, cfg)
+}
+
+// assemble also builds the entirely synthetic CLI catalog. Passing the
+// configuration explicitly keeps demo mode independent of the working
+// directory and prevents accidental access to an operator's real endpoints.
+func assemble(dir string, cfg RuntimeConfig) (agent.Engine, error) {
+	var err error
 	e := agent.Engine{Fallback: cfg.RuleFallback}
 	if len(cfg.Models) > 0 {
 		var routes []gateway.Route
