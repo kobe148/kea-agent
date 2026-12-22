@@ -1,0 +1,171 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"time"
+)
+
+// Engine executes one trusted policy at a time. Fields are configured before
+// sharing an Engine across goroutines. Tools must honor context cancellation.
+type Engine struct {
+	Registry *Registry
+	Provider Provider
+	Gate     Gate
+	// Fallback only applies to a transient provider failure. A malformed reply
+	// or an unauthorized tool always stops the task.
+	Fallback bool
+	Timeout  time.Duration
+}
+
+func (e Engine) authorize(ctx context.Context, q Query) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if e.Gate != nil {
+		return e.Gate(ctx, q)
+	}
+	return nil
+}
+
+// choose makes the safe path independent of the model. The provider may see
+// only a copy of the allowed names and previously used tool names. Its reply
+// is a proposal and cannot change the workflow or grant authority.
+func (e Engine) choose(ctx context.Context, t Task, d Decision) (Choice, string, error) {
+	first := Choice{Tool: d.Options[0]}
+	if len(d.Options) == 1 {
+		return first, "forced", nil
+	}
+	if e.Provider == nil {
+		return first, "rule", nil
+	}
+	p := Prompt{Skill: t.Input.Skill, Role: d.Role, Allowed: slices.Clone(d.Options), Hint: d.Hint}
+	for _, s := range t.Steps {
+		p.History = append(p.History, s.Fact.Tool)
+	}
+	c, err := e.Provider.Choose(ctx, p)
+	if ctx.Err() != nil {
+		return Choice{}, "", ctx.Err()
+	}
+	if err != nil {
+		if !e.Fallback || !errors.Is(err, ErrUnavailable) {
+			return Choice{}, "", err
+		}
+		// Keep billed usage from a failed route, but ignore its proposed action.
+		c.Tool = first.Tool
+		return c, "fallback", nil
+	}
+	if !slices.Contains(d.Options, c.Tool) {
+		return Choice{}, "", ErrProvider
+	}
+	return c, "model", nil
+}
+
+// Advance accepts only a legal, unfinished prefix. An error returns no
+// transition, including if the stream consumer failed after a read. Therefore
+// this boundary is only suitable for read-only or independently idempotent tools.
+func (e Engine) Advance(ctx context.Context, t Task, emit Emit) (Transition, error) {
+	if e.Registry == nil {
+		return Transition{}, ErrPolicy
+	}
+	timeout := e.Timeout
+	if timeout <= 0 {
+		timeout = defaultTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	d, err := e.Registry.Replay(t)
+	if err != nil {
+		return Transition{}, err
+	}
+	if d.Status != Ready {
+		return Transition{}, ErrPolicy
+	}
+
+	step := len(t.Steps) + 1
+	send := func(v Event) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if emit == nil {
+			return nil
+		}
+		v.Step = step
+		v.Role = d.Role
+		return emit(ctx, v)
+	}
+	if err = e.authorize(ctx, query(t, d, "")); err != nil {
+		return Transition{}, err
+	}
+	if err = send(Event{Kind: "step.started"}); err != nil {
+		return Transition{}, err
+	}
+	start := time.Now()
+	c, by, err := e.choose(ctx, t, d)
+	if err != nil {
+		return Transition{}, err
+	}
+	if c.Attempts < 0 || c.InputTokens < 0 || c.OutputTokens < 0 || len(c.Model) > 128 {
+		return Transition{}, ErrProvider
+	}
+	if err = send(Event{Kind: "plan.completed", By: by, Tool: c.Tool, Model: c.Model, InputTokens: c.InputTokens, OutputTokens: c.OutputTokens, Attempts: c.Attempts, Millis: time.Since(start).Milliseconds()}); err != nil {
+		return Transition{}, err
+	}
+	q := query(t, d, c.Tool)
+	if err = send(Event{Kind: "tool.started", Tool: c.Tool}); err != nil {
+		return Transition{}, err
+	}
+	if err = e.authorize(ctx, q); err != nil {
+		return Transition{}, err
+	}
+	start = time.Now()
+	fact, readErr := e.Registry.tools[c.Tool].Read(ctx, q)
+	ms := time.Since(start).Milliseconds()
+	if err = e.authorize(ctx, q); err != nil {
+		return Transition{}, err
+	}
+	if err = send(Event{Kind: "tool.finished", Tool: c.Tool, Millis: ms, Code: Code(readErr)}); err != nil {
+		return Transition{}, err
+	}
+	if readErr != nil {
+		return Transition{}, readErr
+	}
+
+	// Never overwrite the caller's checkpoint, even if its slice has capacity.
+	fact.Values = maps.Clone(fact.Values)
+	t.Steps = append(slices.Clip(t.Steps), Step{Fact: fact, By: by, Role: d.Role, Millis: ms})
+	next, err := e.Registry.Replay(t)
+	if err != nil {
+		return Transition{}, err
+	}
+	if err = send(Event{Kind: "step.verified", Tool: c.Tool}); err != nil {
+		return Transition{}, err
+	}
+	if err = ctx.Err(); err != nil {
+		return Transition{}, err
+	}
+	return Transition{Task: t, Next: next}, nil
+}
+
+// Run drives a local, synchronous loop. It returns the last verified
+// checkpoint on error. A persistent host should call Advance once per lease.
+func (e Engine) Run(ctx context.Context, t Task, emit Emit) (Transition, error) {
+	if e.Registry == nil {
+		return Transition{}, ErrPolicy
+	}
+	d, err := e.Registry.Replay(t)
+	if err != nil {
+		return Transition{}, err
+	}
+	last := Transition{Task: t, Next: d}
+	for last.Next.Status == Ready {
+		next, err := e.Advance(ctx, last.Task, emit)
+		if err != nil {
+			return last, err
+		}
+		last = next
+	}
+	return last, nil
+}
