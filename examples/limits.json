@@ -1,0 +1,9 @@
+{
+  "pending": 1024,
+  "tenant_pending": 128,
+  "active": 16,
+  "tenant_active": 4,
+  "run_units": 32,
+  "tenant_daily_units": 10000,
+  "model_units": 8
+}

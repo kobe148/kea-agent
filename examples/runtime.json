@@ -1,0 +1,36 @@
+{
+  "documents": [
+    {
+      "tenant": "demo",
+      "collection": "runbooks",
+      "id": "release",
+      "edition": "v2",
+      "title": "发布回滚",
+      "text": "检查迁移是否兼容，在测试环境执行回滚并核对指标。"
+    }
+  ],
+  "metrics": [
+    {
+      "tenant": "demo",
+      "ref": "payments",
+      "window": "2026-06-01",
+      "baseline": "2026-05-31",
+      "current": 12500,
+      "previous": 10000,
+      "unit": "usd_cent",
+      "final": true
+    }
+  ],
+  "incidents": [
+    {
+      "tenant": "demo",
+      "ref": "checkout",
+      "window": "2026-06-01T12:00:00Z",
+      "requests": 1200,
+      "errors": 120,
+      "p95_ms": 970,
+      "symptom": "timeout",
+      "change": "deployment"
+    }
+  ]
+}

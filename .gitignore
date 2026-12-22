@@ -1,5 +1,8 @@
 /bin/
 /var/
+/var-example/
+__pycache__/
+*.pyc
 .env
 .env.*
 *.sqlite*
