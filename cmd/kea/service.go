@@ -21,7 +21,6 @@ import (
 	"github.com/kobe148/kea-agent/agent"
 	"github.com/kobe148/kea-agent/internal/control"
 	"github.com/kobe148/kea-agent/internal/httpapi"
-	"github.com/kobe148/kea-agent/skills"
 )
 
 const accessName = "access.local.json"
@@ -102,15 +101,11 @@ func service(ctx context.Context, args []string) error {
 	if err := loadAccess(*dir, access); err != nil {
 		return err
 	}
-	kb, err := skills.Knowledge(skills.SampleDocuments())
+	engine, err := buildEngine(*dir)
 	if err != nil {
 		return err
 	}
-	r, err := skills.Registry(skills.Reconcile(skills.SampleAmounts), kb)
-	if err != nil {
-		return err
-	}
-	s, err := control.Open(ctx, filepath.Join(*dir, "kea.sqlite"), access, agent.Engine{Registry: r})
+	s, err := control.Open(ctx, filepath.Join(*dir, "kea.sqlite"), access, engine)
 	if err != nil {
 		return err
 	}

@@ -48,7 +48,7 @@ func printJSON(v any) error {
 // demo exercises the engine without a database, network access or API keys.
 // Each completed callback is one NDJSON event, so a consumer can stream it.
 func demo(ctx context.Context) error {
-	r, err := skills.Registry(skills.Reconcile(skills.SampleAmounts))
+	r, err := skills.Catalog(nil, skills.Reconcile(skills.SampleAmounts))
 	if err != nil {
 		return err
 	}

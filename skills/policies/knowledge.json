@@ -1,0 +1,8 @@
+{
+  "name": "knowledge",
+  "edition": "1",
+  "description": "Retrieve one versioned excerpt or defer an ambiguous question.",
+  "roles": {
+    "librarian": ["lookup"]
+  }
+}

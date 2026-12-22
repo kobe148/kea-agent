@@ -1,0 +1,108 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/kobe148/kea-agent/agent"
+	"github.com/kobe148/kea-agent/gateway"
+	"github.com/kobe148/kea-agent/skills"
+)
+
+// RuntimeConfig is optional. The absence of this file is a completely
+// offline setup. A configured but invalid file fails startup, never quietly
+// substituting synthetic evidence or silently sending data to another host.
+type RuntimeConfig struct {
+	Models       []ModelRoute      `json:"models,omitempty"`
+	RuleFallback bool              `json:"rule_fallback,omitzero"`
+	Amounts      *Endpoint         `json:"amounts_mcp,omitzero"`
+	Documents    []skills.Document `json:"documents,omitempty"`
+}
+
+type Endpoint struct {
+	URL      string `json:"url"`
+	TokenEnv string `json:"token_env,omitempty"`
+}
+
+type ModelRoute struct {
+	Endpoint
+	Model     string `json:"model"`
+	Parallel  int    `json:"parallel"`
+	PerSecond int    `json:"per_second"`
+	TimeoutMS int    `json:"timeout_ms"`
+}
+
+func (e Endpoint) secret() (string, error) {
+	if e.TokenEnv == "" {
+		return "", nil
+	}
+	token := os.Getenv(e.TokenEnv)
+	if token == "" {
+		return "", agent.ErrPolicy
+	}
+	return token, nil
+}
+
+// sourceID is a change detector for the configured source. Do not persist the
+// URL or token. Replacing just the credential does not invalidate old tasks.
+func sourceID(endpoint string) string {
+	sum := sha256.Sum256([]byte(endpoint))
+	return hex.EncodeToString(sum[:])
+}
+
+func buildEngine(dir string) (agent.Engine, error) {
+	var cfg RuntimeConfig
+	err := readPrivate(filepath.Join(dir, "runtime.local.json"), &cfg)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return agent.Engine{}, err
+	}
+	e := agent.Engine{Fallback: cfg.RuleFallback}
+	if len(cfg.Models) > 0 {
+		var routes []gateway.Route
+		for _, spec := range cfg.Models {
+			token, err := spec.secret()
+			if err != nil || spec.TimeoutMS < 1 || spec.TimeoutMS > 4000 {
+				return e, agent.ErrPolicy
+			}
+			chat, err := gateway.NewChat(spec.URL, spec.Model, token, time.Duration(spec.TimeoutMS)*time.Millisecond)
+			if err != nil {
+				return e, err
+			}
+			routes = append(routes, gateway.Route{Provider: chat, Parallel: spec.Parallel, PerSecond: spec.PerSecond})
+		}
+		e.Provider, err = gateway.NewRouter(routes...)
+		if err != nil {
+			return e, err
+		}
+	} else if cfg.RuleFallback {
+		return e, agent.ErrPolicy
+	}
+	sources := make(map[string]string)
+	amounts := skills.SampleAmounts
+	if cfg.Amounts != nil {
+		token, err := cfg.Amounts.secret()
+		if err != nil {
+			return e, err
+		}
+		adapter, err := gateway.NewMCP(cfg.Amounts.URL, token)
+		if err != nil {
+			return e, err
+		}
+		amounts = adapter.Read
+		sources["reconcile"] = "mcp-" + sourceID(cfg.Amounts.URL)
+	}
+	docs := cfg.Documents
+	if docs == nil {
+		docs = skills.SampleDocuments()
+	}
+	kb, err := skills.Knowledge(docs)
+	if err != nil {
+		return e, err
+	}
+	e.Registry, err = skills.Catalog(sources, skills.Reconcile(amounts), kb)
+	return e, err
+}

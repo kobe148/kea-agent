@@ -1,0 +1,9 @@
+{
+  "name": "reconcile",
+  "edition": "1",
+  "description": "Compare reported, observed, API and posted amounts for one UTC day.",
+  "roles": {
+    "investigator": ["api", "page"],
+    "auditor": ["ledger"]
+  }
+}
