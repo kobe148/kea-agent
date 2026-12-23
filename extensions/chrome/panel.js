@@ -53,12 +53,19 @@ async function focused() {
     );
   return tab;
 }
+// Expiration clears the pending badge too. The group title labels the
+// dedicated window and stays intact even when this capability is gone.
+function forgetExpired(tabId) {
+  chrome.storage.session.remove("tab-" + tabId).catch(() => {});
+  chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {});
+}
 async function init(id) {
   if (current || starting) return;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (current || starting || !tab || (id && tab.id !== id)) return;
   const call = ++revision;
   clearTimeout(pairTimer);
+  pairTimer = undefined;
   sourceTab = tab.id;
   $("step").hidden = true;
   $("results").replaceChildren();
@@ -87,20 +94,28 @@ async function init(id) {
   }
   if (!pending) return;
   if (pending.expires <= Date.now()) {
-    chrome.storage.session.remove(key).catch(() => {});
-    throw Error("配对码已过期，请在控制台重新生成。");
+    forgetExpired(tab.id);
+    show("配对码已过期");
+    throw Error("请在控制台重新生成配对码。");
   }
   if (tab.url) {
-    if ((pending.site === "local-tab" ? pending.origin : "https://" + pending.site) !== $("site").textContent)
+    if ((pending.site === "local-tab" ? pending.origin : "https://" + pending.site) !== $("site").textContent) {
+      chrome.action.setBadgeText({ tabId: tab.id, text: "" }).catch(() => {});
+      show("站点不匹配");
       throw Error("页面跳转到另一站点，已停止。");
+    }
     $("key").value = new URL(pending.origin).port + "." + pending.code;
   }
+  // Keep the pending indicator tied to the open panel and its expiry.
+  chrome.action.setBadgeText({ tabId: tab.id, text: "待授权" }).catch(() => {});
+  chrome.action.setBadgeBackgroundColor({ tabId: tab.id, color: "#12654f" }).catch(() => {});
   $("info").textContent +=
     " 配对截止 " + new Date(pending.expires).toLocaleTimeString("zh-CN", { hour12: false }) + "。";
   pairTimer = setTimeout(
     () => {
       if (current || starting || call !== revision || sourceTab !== tab.id) return;
-      chrome.storage.session.remove(key).catch(() => {});
+      pairTimer = undefined;
+      forgetExpired(tab.id);
       if (!$("key").value || $("key").value === new URL(pending.origin).port + "." + pending.code) {
         $("key").value = "";
         show("配对码已过期");
@@ -142,13 +157,15 @@ function stop(reason, complete = false) {
   current = null;
   s?.abort.abort();
   clearTimeout(pairTimer);
+  pairTimer = undefined;
   clearTimeout(s?.timeout);
   if (!complete) invalidate(s);
   if (s?.target)
     chrome.scripting
       .executeScript({ target: s.target, world: "ISOLATED", func: releaseDocument, args: [s.nonce] })
       .catch(() => {});
-  if (s?.tab) chrome.action.setBadgeText({ tabId: s.tab, text: "" }).catch(() => {});
+  const tabId = s?.tab ?? sourceTab;
+  if (tabId) chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {});
   $("step").hidden = true;
   $("stop").hidden = true;
   $("key").value = "";
@@ -259,7 +276,7 @@ $("allow").onclick = async () => {
 
 $("execute").onclick = async () => {
   const s = current;
-  if (!s || $("execute").disabled) return;
+  if (!s || !s.next || $("execute").disabled) return;
   $("execute").disabled = true;
   try {
     const receipt = await send(s, "take", { index: s.index });
@@ -295,7 +312,14 @@ chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
   if (current && windowId === current.window && tabId !== current.tab) stop("标签页已切换，已停止");
 });
 chrome.tabs.onUpdated.addListener((id, change) => {
-  if (current && id === current.tab && (change.status === "loading" || change.url)) stop("页面已跳转，已停止");
+  if (current && id === current.tab && (change.status === "loading" || change.url)) {
+    stop("页面已跳转，已停止");
+    return;
+  }
+  // Chrome clears tab-specific badges when a navigation commits. The panel
+  // can open before the target loads. Refresh only that tab's pending UI.
+  if (pairTimer && !current && !starting && id === sourceTab && change.status === "complete")
+    init(id).catch((e) => fail(e.message));
 });
 chrome.tabs.onRemoved.addListener((id) => {
   if (current && id === current.tab) stop("标签页已关闭");

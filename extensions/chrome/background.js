@@ -32,9 +32,7 @@ async function openWindow(site, code, origin, deadline) {
   // Session storage is memory-only. The pending capability is scoped to
   // this new tab. The server enforces expiry even if the panel closes.
   await chrome.storage.session.set({ [keyFor(id)]: { site, code, origin, expires: deadline } });
-  await chrome.action.setBadgeText({ tabId: id, text: "授权" });
   notify(id);
-  await chrome.action.setBadgeBackgroundColor({ tabId: id, color: "#12654f" });
   return true;
 }
 

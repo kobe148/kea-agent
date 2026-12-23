@@ -117,11 +117,15 @@ async function main() {
     const worker = context.serviceWorkers()[0] || (await context.waitForEvent("serviceworker"));
     // This synthetic HTTPS host is fulfilled locally. It is intentionally
     // outside the extension's permissions. No site gesture is manufactured.
-    await context.route("**/*", (route) => {
+    await context.route("**/*", async (route) => {
       const url = route.request().url();
       if (url.startsWith(base + "/")) return route.continue();
-      if (url === "https://portal.example/")
+      if (url === "https://portal.example/") {
+        // Force the initial navigation to finish after window creation.
+        // Chrome can reset a per-tab badge when committing the document.
+        await new Promise((resolve) => setTimeout(resolve, 350));
         return route.fulfill({ contentType: "text/html", body: "<main>Private fixture</main>" });
+      }
       return route.abort();
     });
     const web = context.pages()[0];
@@ -136,12 +140,16 @@ async function main() {
     await context.addCookies([{ name: "lab", value: "synthetic-session", httpOnly: true, url: base }]);
     for (const scenario of [
       "success",
+      "covered",
+      "ambiguous",
+      "denied",
       "live-sample",
       "stop",
       "escape",
       "switch",
       "reload",
       "during-sample",
+      "expired",
       "no-grant",
     ]) {
       const lab = scenario !== "no-grant";
@@ -161,6 +169,13 @@ async function main() {
         assert(!text.includes("synthetic-session") && !text.includes(token));
         return JSON.parse(text);
       };
+      if (scenario === "expired") {
+        // Shorten only this synthetic request's display deadline. The
+        // service independently enforces the original token's TTL.
+        await web.locator("#kea-open-tab").evaluate((el) => {
+          el.dataset.deadline = String(Date.now() + 2500);
+        });
+      }
       const opened = context.waitForEvent("page");
       await button("打开排查窗口").click();
       const target = await opened;
@@ -174,20 +189,32 @@ async function main() {
       const panel = await attachPanel(context, worker);
       const layout = await worker.evaluate(async () => {
         const [group] = await chrome.tabGroups.query({ title: "Kea 排查" });
+        const members = await chrome.tabs.query({ groupId: group.id });
         const wins = await chrome.windows.getAll({ windowTypes: ["normal"] });
         const [active] = await chrome.tabs.query({ active: true, windowId: group.windowId });
         return {
           n: wins.length,
           green: group.color === "green",
-          grouped: active.groupId === group.id,
+          grouped: !group.collapsed && members.length === 1 && members[0].id === active.id,
           focused: wins.some((w) => w.focused && w.id === group.windowId),
           readable: Boolean(active.url),
         };
       });
       assert.deepEqual(layout, { n: 2, green: true, grouped: true, focused: true, readable: lab });
+      const badge = () => worker.evaluate(async () => {
+        const [g] = await chrome.tabGroups.query({ title: "Kea 排查" });
+        const [tab] = await chrome.tabs.query({ groupId: g.id });
+        return chrome.action.getBadgeText({ tabId: tab.id });
+      });
       assert.equal((await get()).browser.phase, "issued");
-      if (!lab) {
+      if (scenario === "expired") {
+        await until(async () => (await panel.state()).state.includes("已过期"), "expired pairing");
+        assert.equal((await panel.state()).paired, false);
+        await until(async () => (await badge()) === "", "clear pending badge");
+        assert.equal((await get()).browser.phase, "issued");
+      } else if (!lab) {
         await until(async () => (await panel.state()).state.includes("等待点击"), "ungranted tab");
+        await until(async () => (await badge()) === "待授权", "show pending badge");
         assert.equal((await panel.state()).paired, false);
       } else {
         await until(async () => (await panel.state()).paired, "one-use pairing code");
@@ -196,6 +223,7 @@ async function main() {
         await until(async () => (await get()).browser?.phase === "active", "handshake");
         await until(async () => (await panel.state()).state.includes("已授权"), "step preview");
         if (scenario === "success") {
+          await until(async () => (await badge()) === "进行中", "show active badge");
           assert(!(await target.locator("#latency").isVisible()));
           for (let i = 1; i <= 3; i++) {
             await panel.click("execute");
@@ -204,12 +232,45 @@ async function main() {
           }
           await until(async () => (await get()).next.reason === "browser_observed", "verified evidence");
           assert((await panel.state()).state.includes("已解除连接"));
+          await until(async () => (await badge()) === "", "clear finished badge");
           const receipt = JSON.parse((await get()).task.steps[0].fact.values.observations);
           assert.deepEqual(
             receipt.map((o) => o.op),
             ["inspect", "click", "focus"],
           );
           assert.equal(receipt[2].metrics.covered, 0);
+        } else if (["covered", "ambiguous", "denied"].includes(scenario)) {
+          // The DOM can change between the plan preview and the human click.
+          // Mutate only the test fixture. Even a confirmed action must be
+          // declined when its target no longer has the reviewed properties.
+          await panel.click("execute");
+          await until(async () => (await panel.state()).progress === 1);
+          await target.evaluate((change) => {
+            const button = document.querySelector("button");
+            document.addEventListener("click", () => {
+              document.body.dataset.wasClicked = "yes";
+            }, true);
+            if (change === "covered") {
+              const overlay = document.body.appendChild(document.createElement("dialog"));
+              overlay.showModal();
+            } else if (change === "ambiguous") {
+              button.after(button.cloneNode(true));
+            } else {
+              // A button may be associated with a form elsewhere in the DOM.
+              const form = document.body.appendChild(document.createElement("form"));
+              form.id = "external-form";
+              button.setAttribute("form", form.id);
+            }
+          }, scenario);
+          await panel.click("execute");
+          await until(async () => (await get()).next.reason === "browser_" + scenario, "reject " + scenario);
+          const run = await get();
+          const receipts = JSON.parse(run.task.steps[0].fact.values.observations);
+          assert.equal(run.next.status, "review");
+          assert.equal(receipts.length, 2);
+          assert.deepEqual(receipts[1], { op: "click", code: scenario, metrics: {} });
+          assert.equal(await target.locator("body").getAttribute("data-was-clicked"), null);
+          assert(!(await target.locator("#latency").isVisible()));
         } else if (scenario === "live-sample") {
           await panel.click("execute");
           await until(async () => (await panel.state()).progress === 1);
