@@ -128,8 +128,9 @@ func (s *Service) inTx(ctx context.Context, fn func(*sql.Tx, directory) error) e
 // Run is a verified projection. Never store a model's answer as truth. The
 // decision is derived again from the checkpoint and an optional host stop.
 type Run struct {
-	WorkflowID    string `json:"workflow_id,omitempty"`
-	Node          string `json:"node,omitempty"`
+	Process       *Process `json:"process,omitzero"`
+	WorkflowID    string   `json:"workflow_id,omitempty"`
+	Node          string   `json:"node,omitempty"`
 	flow          *manifest
 	SourceChanged bool           `json:"source_changed,omitzero"`
 	Action        *Receipt       `json:"action,omitzero"`
@@ -209,6 +210,9 @@ func (s *Service) load(ctx context.Context, tx *sql.Tx, id string) (Run, error) 
 	r.SourceChanged = !s.engine.Registry.Current(r.Task)
 	if r.Next.Status != status {
 		return Run{}, ErrCorrupt
+	}
+	if err := s.loadProcess(ctx, tx, &r); err != nil {
+		return Run{}, err
 	}
 	return r, nil
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kobe148/kea-agent/agent"
+	"github.com/kobe148/kea-agent/internal/executor"
 )
 
 // claim owns exactly one step. BEGIN IMMEDIATE prevents two handles from
@@ -48,6 +49,10 @@ func (s *Service) claim(ctx context.Context) (Run, bool, error) {
 			r.halt("expired")
 		case !r.permitted(d):
 			r.halt("access_denied")
+		case delegated(r.Task) && r.Attempts > 0:
+			// A restarted process cannot know if the first call already
+			// incurred a charge. Require an explicit new job for a retry.
+			r.halt("external_outcome_unknown")
 		case !s.engine.Registry.Current(r.Task):
 			r.halt("source_changed")
 		case r.Attempts >= agent.MaxSteps*2:
@@ -65,7 +70,15 @@ func (s *Service) claim(ctx context.Context) (Run, bool, error) {
 			return err
 		}
 		r.Attempts++
-		r.leaseUntil = min(r.Deadline, now.Add(s.lease).UnixMilli())
+		lease := s.lease
+		if delegated(r.Task) {
+			lease = executor.MaxDuration + 5*time.Second
+			_, err = tx.ExecContext(ctx, `INSERT INTO processes(run_id,attempt,provider,state,workspace,updated_ms) VALUES(?,?,?,'reserved','none',?)`, id, r.Attempts, executor.Kind(r.Task.Snapshot), now.UnixMilli())
+			if err != nil {
+				return err
+			}
+		}
+		r.leaseUntil = min(r.Deadline, now.Add(lease).UnixMilli())
 		_, err = tx.ExecContext(ctx, `UPDATE runs SET attempt=?,lease_ms=? WHERE id=?`, r.Attempts, r.leaseUntil, id)
 		if err != nil {
 			return err
@@ -152,6 +165,9 @@ func (s *Service) finish(ctx context.Context, r Run, tr agent.Transition, cause 
 			return err
 		}
 		r.Task, r.Next = tr.Task, next
+		if err := s.loadProcess(ctx, tx, &r); err != nil {
+			return err
+		}
 		return s.commit(ctx, tx, &r, "step.committed")
 	})
 }
@@ -175,6 +191,12 @@ func (s *Service) WorkOne(ctx context.Context) (bool, error) {
 	}
 	stepCtx, cancel := context.WithTimeout(ctx, time.Duration(r.leaseUntil-s.now().UnixMilli())*time.Millisecond)
 	defer cancel()
+	if delegated(r.Task) {
+		e.Timeout = executor.MaxDuration
+		stepCtx = executor.WithLifecycle(stepCtx, func(c context.Context, state string) error { return s.observe(c, r, state) })
+		stop := s.watchProcess(stepCtx, r, cancel)
+		defer stop()
+	}
 	tr, cause := e.Advance(stepCtx, r.Task, func(ctx context.Context, v agent.Event) error {
 		return s.progress(ctx, r, &v)
 	})

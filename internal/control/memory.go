@@ -18,6 +18,9 @@ func (s *Service) prepare(ctx context.Context, tx *sql.Tx, o agent.Owner, in age
 		return agent.Task{}, agent.ErrInput
 	}
 	task, err := s.engine.Registry.Start(uuid.NewV4().String(), o, in)
+	if err == nil && delegated(task) && task.Snapshot == "" {
+		return agent.Task{}, agent.ErrDenied
+	}
 	if err != nil || in.Thread == "" {
 		return task, err
 	}

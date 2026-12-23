@@ -18,6 +18,7 @@ import (
 // offline setup. A configured but invalid file fails startup, never quietly
 // substituting synthetic evidence or silently sending data to another host.
 type RuntimeConfig struct {
+	AgentReviews []ReviewBinding         `json:"agent_reviews,omitempty"`
 	Perp         []FileBinding           `json:"perp,omitzero"`
 	Reports      []FileBinding           `json:"reports,omitempty"`
 	Code         []FileBinding           `json:"code,omitempty"`
@@ -225,6 +226,11 @@ func assemble(dir string, cfg RuntimeConfig) (agent.Engine, error) {
 		}
 		bundles[i].Skill.DataMode = mode
 	}
+	external, err := reviewBundle(dir, cfg.AgentReviews)
+	if err != nil {
+		return e, err
+	}
+	bundles = append(bundles, external)
 	e.Registry, err = skills.Catalog(sources, bundles...)
 	return e, err
 }

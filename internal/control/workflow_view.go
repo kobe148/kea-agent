@@ -19,6 +19,7 @@ type Message struct {
 }
 
 type Node struct {
+	Process  *Process     `json:"process,omitzero"`
 	Name     string       `json:"name"`
 	Needs    []string     `json:"needs"`
 	Inbox    []Message    `json:"inbox"`
@@ -99,7 +100,7 @@ func (s *Service) workflow(ctx context.Context, tx *sql.Tx, d directory, p Princ
 				r.Next.Status == agent.Waiting || r.Next.Status == agent.Approval) && gate != agent.Ready {
 			return Workflow{}, ErrCorrupt
 		}
-		n := Node{Name: b.Name, Needs: b.Needs, RunID: b.RunID, Version: r.Version, Skill: b.Skill, Ref: b.Ref,
+		n := Node{Process: r.Process, Name: b.Name, Needs: b.Needs, RunID: b.RunID, Version: r.Version, Skill: b.Skill, Ref: b.Ref,
 			Mode: r.Task.DataMode, Status: r.Next.Status, Reason: r.Next.Reason, Answer: r.Next.Answer,
 			Changed: r.SourceChanged, Attempts: r.Attempts, InFlight: r.leaseUntil > now, Steps: len(r.Task.Steps),
 			Units: r.Units, Meter: tr.Meter, Checksum: tr.Checksum, Updated: r.Updated}

@@ -14,6 +14,8 @@ import (
 // Meter separates observed token counts from the priced subset. Unknown
 // charges must not be silently included in a zero-cost success statistic.
 type Meter struct {
+	// Delegations are reserved external attempts. No provider bill was observed.
+	Delegations int `json:"unpriced_delegations,omitzero"`
 	// Unsettled counts precharged plans for which no model outcome was observed.
 	// The process might have died before or after the external request.
 	Unsettled int   `json:"unsettled_plans"`
@@ -195,6 +197,10 @@ func readTrace(ctx context.Context, tx *sql.Tx, r Run) (Trace, error) {
 		return Trace{}, ErrCorrupt
 	}
 	for _, span := range tr.Spans {
+		if delegated(r.Task) {
+			tr.Meter.Delegations++
+			continue
+		}
 		if span.Units > 1 && !slices.ContainsFunc(span.Events, func(ev agent.Event) bool { return ev.Kind == "plan.completed" || ev.Kind == "plan.failed" }) {
 			tr.Meter.Unsettled++
 		}
@@ -281,6 +287,7 @@ func (s *Service) Metrics(ctx context.Context, p Principal) (Metrics, error) {
 			}
 			m.Units += r.Units
 			m.Meter.Unsettled += tr.Meter.Unsettled
+			m.Meter.Delegations += tr.Meter.Delegations
 			for _, span := range tr.Spans {
 				for _, ev := range span.Events {
 					if err := m.Meter.add(ev); err != nil {

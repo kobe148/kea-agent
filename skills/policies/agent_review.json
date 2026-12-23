@@ -1,0 +1,6 @@
+{
+  "name": "agent_review",
+  "edition": "1",
+  "description": "Collect one advisory verdict on an operator-approved source snapshot.",
+  "roles": {"reviewer": ["read_agent_verdict"]}
+}
