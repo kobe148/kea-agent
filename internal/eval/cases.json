@@ -473,5 +473,291 @@
     "check": {
       "test_report.incomplete": "1"
     }
+  },
+  {
+    "name": "perp-funding",
+    "input": {
+      "skill": "perp_reconcile",
+      "ref": "case-42",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "review",
+    "reason": "missing_entry",
+    "paths": [
+      "perp_reconcile_cut/perp_reconcile_state/perp_reconcile_ledger"
+    ],
+    "check": {
+      "perp_reconcile_ledger.first_height": "101",
+      "perp_reconcile_ledger.id": "U1",
+      "perp_reconcile_ledger.kind": "funding",
+      "perp_reconcile_ledger.net_usdc": "296.54",
+      "perp_reconcile_ledger.book_candidate_usdc": "296.95",
+      "perp_reconcile_ledger.cash_residual": "-0.41"
+    }
+  },
+  {
+    "name": "perp-omit-both",
+    "input": {
+      "skill": "perp_reconcile",
+      "ref": "omitted",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "review",
+    "reason": "state_gap",
+    "paths": [
+      "perp_reconcile_cut/perp_reconcile_state"
+    ],
+    "check": {
+      "perp_reconcile_state.cash_residual": "-0.41",
+      "perp_reconcile_state.lot_residual": "0"
+    }
+  },
+  {
+    "name": "perp-no-ranking",
+    "input": {
+      "skill": "perp_trader",
+      "ref": "case-42",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "review",
+    "reason": "missing_entry",
+    "paths": [
+      "perp_trader_cut/perp_trader_state/perp_trader_ledger"
+    ],
+    "check": {
+      "perp_trader_ledger.id": "U1",
+      "perp_trader_ledger.different_legs": "1"
+    }
+  },
+  {
+    "name": "perp-block-risk",
+    "input": {
+      "skill": "perp_risk",
+      "ref": "gap",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "review",
+    "reason": "watermark_gap",
+    "paths": [
+      "perp_risk_cut"
+    ],
+    "check": {
+      "perp_risk_cut.stream": "cash",
+      "perp_risk_cut.behind_blocks": "2"
+    }
+  },
+  {
+    "name": "perp-block-position",
+    "input": {
+      "skill": "perp_position",
+      "ref": "mixed",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "review",
+    "reason": "scope_mismatch",
+    "paths": [
+      "perp_position_cut"
+    ],
+    "check": {
+      "perp_position_cut.mark_version": "m-102"
+    }
+  },
+  {
+    "name": "perp-lag",
+    "input": {
+      "skill": "perp_quality",
+      "ref": "gap",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "review",
+    "reason": "watermark_gap",
+    "paths": [
+      "perp_quality_cut"
+    ],
+    "check": {
+      "perp_quality_cut.cash_through": "100",
+      "perp_quality_cut.projection_through": "102"
+    }
+  },
+  {
+    "name": "perp-old",
+    "input": {
+      "skill": "perp_quality",
+      "ref": "stale",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "review",
+    "reason": "stale_at_capture",
+    "paths": [
+      "perp_quality_cut"
+    ],
+    "check": {
+      "perp_quality_cut.age_ms": "4000",
+      "perp_quality_cut.max_age_ms": "3000"
+    }
+  },
+  {
+    "name": "perp-current-cut",
+    "input": {
+      "skill": "perp_quality",
+      "ref": "case-42",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "done",
+    "reason": "cut_covered",
+    "paths": [
+      "perp_quality_cut"
+    ],
+    "check": {
+      "perp_quality_cut.height": "102",
+      "perp_quality_cut.head": "103",
+      "perp_quality_cut.age_ms": "2000"
+    }
+  },
+  {
+    "name": "perp-publish",
+    "input": {
+      "skill": "perp_latency",
+      "ref": "case-42",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "review",
+    "reason": "latency_over_budget",
+    "paths": [
+      "perp_latency_trace"
+    ],
+    "check": {
+      "perp_latency_trace.longest": "publish",
+      "perp_latency_trace.publish_ms": "1460",
+      "perp_latency_trace.total_ms": "2000",
+      "perp_latency_trace.target_ms": "500"
+    }
+  },
+  {
+    "name": "perp-budget-edge",
+    "input": {
+      "skill": "perp_latency",
+      "ref": "settled",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "done",
+    "reason": "latency_within_budget",
+    "paths": [
+      "perp_latency_trace"
+    ],
+    "check": {
+      "perp_latency_trace.total_ms": "500",
+      "perp_latency_trace.target_ms": "500"
+    }
+  },
+  {
+    "name": "perp-revisions",
+    "input": {
+      "skill": "perp_reconcile",
+      "ref": "delayed-view",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "review",
+    "reason": "mixed_revisions",
+    "paths": [
+      "perp_reconcile_cut/perp_reconcile_state/perp_reconcile_ledger/perp_reconcile_views"
+    ],
+    "check": {
+      "perp_reconcile_views.client_revision": "r17",
+      "perp_reconcile_views.api_revision": "r18",
+      "perp_reconcile_views.client": "296.95"
+    }
+  },
+  {
+    "name": "perp-views",
+    "input": {
+      "skill": "perp_reconcile",
+      "ref": "settled",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "done",
+    "reason": "views_matched",
+    "paths": [
+      "perp_reconcile_cut/perp_reconcile_state/perp_reconcile_ledger/perp_reconcile_views"
+    ],
+    "check": {
+      "perp_reconcile_views.storage": "296.54",
+      "perp_reconcile_views.api": "296.54",
+      "perp_reconcile_views.client": "296.54",
+      "perp_reconcile_views.client_revision": "r18"
+    }
+  },
+  {
+    "name": "perp-lots",
+    "input": {
+      "skill": "perp_position",
+      "ref": "settled",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "done",
+    "reason": "position_checked",
+    "paths": [
+      "perp_position_cut/perp_position_state/perp_position_ledger/perp_position_position"
+    ],
+    "check": {
+      "perp_position_position.opening_lots": "0",
+      "perp_position_position.peak_abs_lots": "2",
+      "perp_position_position.closing_lots": "1",
+      "perp_position_position.reversals": "0"
+    }
+  },
+  {
+    "name": "perp-attribution",
+    "input": {
+      "skill": "perp_trader",
+      "ref": "settled",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "done",
+    "reason": "profit_explained",
+    "paths": [
+      "perp_trader_cut/perp_trader_state/perp_trader_ledger/perp_trader_attribution"
+    ],
+    "check": {
+      "perp_trader_attribution.realized": "100",
+      "perp_trader_attribution.fees": "-3.05",
+      "perp_trader_attribution.funding": "-0.41",
+      "perp_trader_attribution.unrealized_change": "200",
+      "perp_trader_attribution.net_usdc": "296.54"
+    }
+  },
+  {
+    "name": "perp-pending-order",
+    "input": {
+      "skill": "perp_risk",
+      "ref": "pending",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "review",
+    "reason": "orders_unresolved",
+    "paths": [
+      "perp_risk_cut/perp_risk_state/perp_risk_ledger/perp_risk_risk"
+    ],
+    "check": {
+      "perp_risk_risk.pending_orders": "1",
+      "perp_risk_risk.closing_lots": "1"
+    }
+  },
+  {
+    "name": "perp-risk-slice",
+    "input": {
+      "skill": "perp_risk",
+      "ref": "settled",
+      "window": "2026-06-01T12:00:00Z"
+    },
+    "status": "done",
+    "reason": "risk_slice_checked",
+    "paths": [
+      "perp_risk_cut/perp_risk_state/perp_risk_ledger/perp_risk_risk"
+    ],
+    "check": {
+      "perp_risk_risk.pending_orders": "0",
+      "perp_risk_risk.max_abs_lots": "3"
+    }
   }
 ]

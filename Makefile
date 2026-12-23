@@ -28,6 +28,7 @@ e2e: build
 	$(PYTHON) -B scripts/tenants.py ./bin/kea
 	$(PYTHON) -B scripts/restart.py ./bin/kea
 	$(PYTHON) -B scripts/inflight.py ./bin/kea
+	$(PYTHON) -B scripts/perp.py ./bin/kea
 
 verify: check eval e2e
 

@@ -1,4 +1,4 @@
-"""Exercise all eight skills via the compiled HTTP service, including a human vote."""
+"""Exercise the original eight skills via the compiled HTTP service, including a human vote."""
 
 import json
 from pathlib import Path
