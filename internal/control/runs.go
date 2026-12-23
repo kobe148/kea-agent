@@ -66,6 +66,7 @@ func (s *Service) insertRun(ctx context.Context, tx *sql.Tx, task agent.Task, ke
 	if err != nil {
 		return Run{}, err
 	}
+	next = beforeDispatch(task, next)
 	if held {
 		if next.Status != agent.Ready && next.Status != agent.Waiting {
 			return Run{}, agent.ErrInput
@@ -145,7 +146,7 @@ type Amendment struct {
 
 func (s *Service) Amend(ctx context.Context, p Principal, id string, a Amendment) (Run, error) {
 	return s.mutate(ctx, p, id, a.Version, "run.amended", func(r *Run) error {
-		if r.Next.Status != agent.Waiting || len(r.Task.Steps) != 0 || s.now().UnixMilli() >= r.Deadline {
+		if r.isTab() || r.Next.Status != agent.Waiting || len(r.Task.Steps) != 0 || s.now().UnixMilli() >= r.Deadline {
 			return ErrConflict
 		}
 		in := r.Task.Input

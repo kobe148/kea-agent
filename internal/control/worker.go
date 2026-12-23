@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kobe148/kea-agent/agent"
+	"github.com/kobe148/kea-agent/internal/browser"
 	"github.com/kobe148/kea-agent/internal/executor"
 )
 
@@ -47,6 +48,8 @@ func (s *Service) claim(ctx context.Context) (Run, bool, error) {
 		switch {
 		case r.Deadline <= now.UnixMilli():
 			r.halt("expired")
+		case r.isTab() && r.Next.Status == agent.Waiting:
+			r.halt("browser_disconnected")
 		case !r.permitted(d):
 			r.halt("access_denied")
 		case delegated(r.Task) && r.Attempts > 0:
@@ -180,6 +183,9 @@ func (s *Service) WorkOne(ctx context.Context) (bool, error) {
 		return found, err
 	}
 	e := s.engine
+	if r.isTab() {
+		ctx = browser.WithEvidence(ctx, r.observations)
+	}
 	prior := e.Gate
 	e.Gate = func(ctx context.Context, q agent.Query) error {
 		if prior != nil {

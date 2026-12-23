@@ -118,7 +118,7 @@ func readTrace(ctx context.Context, tx *sql.Tx, r Run) (Trace, error) {
 	}
 	defer rows.Close()
 	var version, reserved int64
-	var lastReason string
+	var lastReason, tabProof string
 	var current *Span
 	committed := 0
 	for rows.Next() {
@@ -140,7 +140,13 @@ func readTrace(ctx context.Context, tx *sql.Tx, r Run) (Trace, error) {
 			}
 			version = 1
 			lastReason = ev.Code
-		case "run.amended", "run.released", "run.halted", "run.cancelled", "approval.decided":
+		case "browser.received", "run.amended", "run.released", "run.halted", "run.cancelled", "approval.decided":
+			if ev.Kind == "browser.received" {
+				if !r.isTab() || tabProof != "" || ev.Proof == "" || current != nil {
+					return Trace{}, ErrCorrupt
+				}
+				tabProof = ev.Proof
+			}
 			if ev.Kind == "approval.decided" {
 				b, err := encode(r.Action)
 				if r.Action == nil || err != nil || ev.Proof != "" && ev.Proof != digest(b) {
@@ -192,7 +198,7 @@ func readTrace(ctx context.Context, tx *sql.Tx, r Run) (Trace, error) {
 	}
 	// The stop reason lives outside the checkpoint blob. Bind it to the
 	// most recent state transition even when two reasons map to review.
-	if lastReason != r.Next.Reason || tr.Checksum != head || tr.Entries != count || version != r.Version || int64(len(tr.Spans)) != r.Attempts ||
+	if tabProof != r.tabProof || lastReason != r.Next.Reason || tr.Checksum != head || tr.Entries != count || version != r.Version || int64(len(tr.Spans)) != r.Attempts ||
 		reserved != r.Units || committed != len(r.Task.Steps) {
 		return Trace{}, ErrCorrupt
 	}

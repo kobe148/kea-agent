@@ -19,10 +19,10 @@ func initialize(ctx context.Context, db *sql.DB) error {
 	if err = tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 3 {
+	if version > 4 {
 		return ErrCorrupt
 	}
-	if _, err = tx.ExecContext(ctx, schema+capacitySchema+approvalSchema+workflowSchema+processSchema); err != nil {
+	if _, err = tx.ExecContext(ctx, schema+capacitySchema+approvalSchema+workflowSchema+processSchema+browserSchema); err != nil {
 		return err
 	}
 	if version == 0 {
@@ -31,8 +31,8 @@ func initialize(ctx context.Context, db *sql.DB) error {
 		}
 	}
 	// Older binaries must never dispatch a paused workflow.
-	if version < 3 {
-		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=3"); err != nil {
+	if version < 4 {
+		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=4"); err != nil {
 			return err
 		}
 	}

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/kobe148/kea-agent/agent"
+	"github.com/kobe148/kea-agent/internal/browser"
 	"github.com/kobe148/kea-agent/internal/control"
 	"github.com/kobe148/kea-agent/internal/httpapi"
 )
@@ -29,7 +30,10 @@ const accessName = "access.local.json"
 
 // initDir refuses to reuse an existing directory. A fresh token is never
 // printed to stdout or copied into a command line by the server.
-func initDir(dir string, workflowExamples bool) error {
+func initDir(dir string, workflowExamples bool, browserSite string) error {
+	if browserSite != "" && (!browser.ValidHost(browserSite) || browserSite == browser.Lab) {
+		return agent.ErrInput
+	}
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return err
 	}
@@ -53,6 +57,12 @@ func initDir(dir string, workflowExamples bool) error {
 	}
 	if workflowExamples {
 		addWorkflowExamples(&owner)
+		owner.Read = append(owner.Read, control.Resource{Skill: browser.Skill, Ref: browser.Lab})
+	}
+	// A site grant makes a job eligible for pairing. Chrome still needs a
+	// separate user gesture for every new document.
+	if browserSite != "" {
+		owner.Read = append(owner.Read, control.Resource{Skill: browser.Skill, Ref: browserSite})
 	}
 	reviewToken := rand.Text()
 	reviewer := control.Account{Owner: agent.Owner{Tenant: "demo", Actor: "reviewer"}, TokenHash: control.TokenHash(reviewToken), Approve: []control.Resource{{Skill: "incident", Ref: "checkout"}}}
@@ -125,8 +135,10 @@ func service(ctx context.Context, args []string) error {
 		flags.BoolVar(&confirmed, "verified-stopped", false, "operator verified the process group stopped and checked its workspace")
 	}
 	var workflowExamples bool
+	var browserSite string
 	if args[0] == "init" {
-		flags.BoolVar(&workflowExamples, "workflow-examples", false, "grant all six checks on three synthetic investigations")
+		flags.BoolVar(&workflowExamples, "workflow-examples", false, "grant three synthetic investigations and the local Chrome exercise")
+		flags.StringVar(&browserSite, "browser-site", "", "grant the operator one exact HTTPS hostname for interactive pairing")
 	}
 	dir := flags.String("dir", "var", "private data directory")
 	addr := flags.String("addr", "127.0.0.1:8090", "loopback address and port")
@@ -138,7 +150,7 @@ func service(ctx context.Context, args []string) error {
 		return agent.ErrInput
 	}
 	if args[0] == "init" {
-		return initDir(*dir, workflowExamples)
+		return initDir(*dir, workflowExamples, browserSite)
 	}
 	st, err := os.Stat(*dir)
 	if err != nil || !st.IsDir() || st.Mode().Perm()&0077 != 0 {

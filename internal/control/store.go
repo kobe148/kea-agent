@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kobe148/kea-agent/agent"
+	"github.com/kobe148/kea-agent/internal/browser"
 	"github.com/kobe148/kea-agent/internal/orchestration"
 	_ "modernc.org/sqlite" // Pure Go driver, registered as "sqlite".
 )
@@ -130,6 +131,9 @@ func (s *Service) inTx(ctx context.Context, fn func(*sql.Tx, directory) error) e
 // Run is a verified projection. Never store a model's answer as truth. The
 // decision is derived again from the checkpoint and an optional host stop.
 type Run struct {
+	Browser       *TabStatus `json:"browser,omitzero"`
+	tabProof      string
+	observations  browser.Evidence
 	Process       *Process `json:"process,omitzero"`
 	WorkflowID    string   `json:"workflow_id,omitempty"`
 	Node          string   `json:"node,omitempty"`
@@ -203,6 +207,9 @@ func (s *Service) load(ctx context.Context, tx *sql.Tx, id string) (Run, error) 
 		}
 		r.halt(r.stop)
 	}
+	if status == agent.Waiting && r.isTab() {
+		r.Next = beforeDispatch(r.Task, r.Next)
+	}
 	if status == orchestration.Blocked {
 		if r.flow == nil || r.Attempts != 0 || r.Version != 1 || (r.Next.Status != agent.Ready && r.Next.Status != agent.Waiting) {
 			return Run{}, ErrCorrupt
@@ -212,6 +219,9 @@ func (s *Service) load(ctx context.Context, tx *sql.Tx, id string) (Run, error) 
 	r.SourceChanged = !s.engine.Registry.Current(r.Task)
 	if r.Next.Status != status {
 		return Run{}, ErrCorrupt
+	}
+	if err := s.loadTab(ctx, tx, &r); err != nil {
+		return Run{}, err
 	}
 	if err := s.loadProcess(ctx, tx, &r); err != nil {
 		return Run{}, err
@@ -290,6 +300,15 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, r *Run, kind string) 
 	r.Version++
 	r.leaseUntil = 0
 	outcome := agent.Event{Kind: kind, Code: r.Next.Reason, Step: len(r.Task.Steps)}
+	if kind == "browser.received" {
+		outcome.Proof = r.tabProof
+	}
+	if r.isTab() && !orchestration.Pending(r.Next.Status) {
+		r.Browser = nil
+		if _, err := tx.ExecContext(ctx, "DELETE FROM browser_jobs WHERE run_id=? AND phase<>'finished'", r.Task.ID); err != nil {
+			return err
+		}
+	}
 	if r.Action != nil {
 		b, err := encode(r.Action)
 		if err != nil {

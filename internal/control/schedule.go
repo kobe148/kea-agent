@@ -75,7 +75,12 @@ func (s *Service) admitN(ctx context.Context, tx *sql.Tx, tenant string, n int) 
 // worker can stop it without dispatching a duplicate.
 func (s *Service) candidate(ctx context.Context, tx *sql.Tx, now int64) (string, error) {
 	var id string
-	err := tx.QueryRowContext(ctx, `SELECT id FROM runs WHERE status IN ('ready','waiting','approval','blocked')
+	err := tx.QueryRowContext(ctx, `SELECT j.run_id FROM browser_jobs j JOIN runs r ON j.run_id=r.id
+        WHERE j.phase='active' AND j.due_ms<=? AND r.status='waiting' ORDER BY j.due_ms LIMIT 1`, now).Scan(&id)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return id, err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT id FROM runs WHERE status IN ('ready','waiting','approval','blocked')
   AND deadline_ms<=? ORDER BY deadline_ms,rowid LIMIT 1`, now).Scan(&id)
 	if !errors.Is(err, sql.ErrNoRows) {
 		return id, err

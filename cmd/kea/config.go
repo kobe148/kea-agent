@@ -11,6 +11,7 @@ import (
 	"github.com/kobe148/kea-agent/adapters"
 	"github.com/kobe148/kea-agent/agent"
 	"github.com/kobe148/kea-agent/gateway"
+	"github.com/kobe148/kea-agent/internal/browser"
 	"github.com/kobe148/kea-agent/skills"
 )
 
@@ -230,7 +231,7 @@ func assemble(dir string, cfg RuntimeConfig) (agent.Engine, error) {
 	if err != nil {
 		return e, err
 	}
-	bundles = append(bundles, external)
+	bundles = append(bundles, external, browser.Bundle())
 	e.Registry, err = skills.Catalog(sources, bundles...)
 	return e, err
 }

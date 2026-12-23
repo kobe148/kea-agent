@@ -247,6 +247,7 @@ func (s *Service) coordinate(ctx context.Context, tx *sql.Tx, m *manifest) error
 				if err != nil {
 					return err
 				}
+				r.Next = beforeDispatch(r.Task, r.Next)
 				if err := s.persist(ctx, tx, &r, "run.released"); err != nil {
 					return err
 				}

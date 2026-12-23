@@ -1,0 +1,6 @@
+{
+  "name": "browser",
+  "edition": "1",
+  "description": "Validate bounded observations from a user-selected Chrome document.",
+  "roles": {"observer": ["tab_observation"]}
+}

@@ -38,6 +38,8 @@ func Handler(s *control.Service, access *control.Access) http.Handler {
 	mux.HandleFunc("GET /v1/workflows/{id}", a.auth(a.workflow))
 	mux.HandleFunc("GET /v1/workflows/{id}/artifact", a.auth(a.artifact))
 	mux.HandleFunc("POST /v1/workflows/{id}/{command}", a.auth(a.command))
+	mux.HandleFunc("POST /v1/runs/{id}/browser", a.auth(a.pair))
+	mux.HandleFunc("POST /v1/browser/{op}", a.tab)
 	mux.HandleFunc("POST /v1/runs", a.auth(a.submit))
 	mux.HandleFunc("GET /v1/runs/{id}", a.auth(a.get))
 	mux.HandleFunc("GET /v1/runs/{id}/replay", a.auth(a.replay))
