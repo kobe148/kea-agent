@@ -302,6 +302,11 @@ function showDetail() {
     el("div","heading-text",el("div","title",el("h1","",title),badge(status)),
       el("div","meta",copyID(opened),el("span","ref",subtitle),when(item.created_ms))),
     commands(item,group,status));
+  if (group && item.origin) {
+    const source=item.origin;
+    const text=source.kind==="event"?"事件触发":"定时投递 · "+source.slot_utc;
+    heading.querySelector(".heading-text").append(el("div","meta",text+" · "+source.name));
+  }
   const panel=details(run,trace,chosen,group && status==="paused");
   if (!group) {
     content.replaceChildren(heading,el("div","single",

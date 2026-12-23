@@ -1,0 +1,25 @@
+[
+  {
+    "name": "ci",
+    "owner": {"tenant": "demo", "actor": "operator"},
+    "kind": "event",
+    "workflow": {
+      "tasks": [
+        {"name": "tests", "input": {"skill": "delivery", "ref": "build-ok"}},
+        {"name": "review", "needs": ["tests"], "input": {"skill": "code_review", "ref": "batch"}}
+      ]
+    }
+  },
+  {
+    "name": "health",
+    "owner": {"tenant": "demo", "actor": "operator"},
+    "kind": "interval",
+    "every_minutes": 5,
+    "workflow": {
+      "tasks": [
+        {"name": "cache", "input": {"skill": "redis", "ref": "cache"}},
+        {"name": "socket", "input": {"skill": "websocket", "ref": "echo"}}
+      ]
+    }
+  }
+]

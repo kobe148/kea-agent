@@ -31,6 +31,7 @@ e2e: build
 	$(PYTHON) -B scripts/perp.py ./bin/kea
 	$(PYTHON) -B scripts/workflows.py ./bin/kea
 	$(PYTHON) -B scripts/executors.py ./bin/kea
+	$(PYTHON) -B scripts/triggers.py ./bin/kea
 
 verify: check eval e2e
 

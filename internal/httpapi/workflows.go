@@ -74,3 +74,27 @@ func (a api) artifact(w http.ResponseWriter, r *http.Request, p control.Principa
 	_, _ = w.Write(data)
 	return nil
 }
+
+// Deliveries use an event ID or their original scheduled timestamp for
+// idempotency. Only the caller can read the full graph at Location.
+func (a api) deliver(w http.ResponseWriter, r *http.Request, p control.Principal) error {
+	var in control.Delivery
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	workflow, created, err := a.service.Deliver(r.Context(), p, r.PathValue("name"), in)
+	if err != nil {
+		return err
+	}
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+	}
+	w.Header().Set("Location", "/v1/workflows/"+workflow.ID)
+	reply(w, status, struct {
+		ID     string          `json:"id"`
+		Status string          `json:"status"`
+		Origin *control.Origin `json:"origin"`
+	}{workflow.ID, workflow.Status, workflow.Origin})
+	return nil
+}

@@ -168,7 +168,15 @@ func service(ctx context.Context, args []string) error {
 	if err := readPrivate(filepath.Join(*dir, "limits.local.json"), &limits); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	s, err := control.OpenWithLimits(ctx, filepath.Join(*dir, "kea.sqlite"), access, engine, limits)
+	var rules []control.Trigger
+	// No timer runs in the server. Operator-approved sources deliver one
+	// authenticated event or scheduled timestamp at a time.
+	if args[0] == "serve" {
+		if err := readPrivate(filepath.Join(*dir, "triggers.local.json"), &rules); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	s, err := control.OpenWithLimits(ctx, filepath.Join(*dir, "kea.sqlite"), access, engine, limits, rules...)
 	if err != nil {
 		return err
 	}
