@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="/kea.png">
+  <link rel="stylesheet" href="/app.css">
+  <title>Kea · 运行控制台</title>
+  <script src="/app.js" type="module"></script>
+</head>
+<body>
+  <section id="entry">
+    <div class="welcome">
+      <div class="art">
+        <div class="wordmark">Kea <span>Agent Runtime</span></div>
+        <div class="illustration">
+          <svg viewBox="0 0 480 300" aria-hidden="true" fill="none">
+            <g stroke="currentColor" stroke-width="1.6">
+              <path d="M0 140H80Q96 140 96 124V81Q96 65 112 65H215M96 111V204Q96 220 112 220H214M266 110H357Q375 110 375 92V76Q375 57 393 57H480M289 198H355Q375 198 375 217Q375 236 395 236H480"/>
+              <circle cx="240" cy="150" r="133" stroke-dasharray="2 7"/>
+              <circle cx="240" cy="150" r="112"/>
+              <circle cx="240" cy="150" r="97"/>
+            </g>
+            <g fill="#b1e7d1" stroke="#174d40" stroke-width="4">
+              <circle cx="96" cy="113" r="8"/><circle cx="134" cy="220" r="8"/>
+              <circle cx="400" cy="57" r="8"/><circle cx="375" cy="218" r="8"/>
+              <circle cx="42" cy="140" r="7" fill="#ffac64"/>
+            </g>
+          </svg>
+          <img src="/kea.png" alt="一只衔着橙色方块的 Kea 鹦鹉">
+        </div>
+        <div class="art-caption"><span class="light"></span> 本地运行控制台</div>
+      </div>
+      <form id="login" autocomplete="off">
+        <h1>连接到 Kea</h1>
+        <p class="intro">选择服务目录中的令牌文件，或粘贴访问令牌。</p>
+        <label for="token">访问令牌</label>
+        <div class="secret"><input id="token" placeholder="输入访问令牌" type="password" autocomplete="off" maxlength="512" required spellcheck="false"><button id="show" type="button" aria-label="显示令牌"></button></div>
+        <div class="login-meta">
+          <button id="choose" type="button" class="link"></button>
+          <input id="file" type="file" hidden>
+        </div>
+        <div id="login-error" role="alert"></div>
+        <button type="submit" class="primary wide">进入控制台</button>
+        <p class="privacy">令牌仅在当前页面内存中使用，刷新或退出后清除。</p>
+      </form>
+    </div>
+  </section>
+  <div id="shell" hidden>
+    <aside id="rail">
+      <div class="brand"><img src="/kea.png" alt=""><b>Kea</b><span>Runtime</span></div>
+      <nav aria-label="主导航" id="nav"></nav>
+      <div class="recent-head" id="recents-label">最近运行</div>
+      <div id="recent"></div>
+      <div id="account"></div>
+    </aside>
+    <main>
+      <header>
+        <div id="page-title"></div>
+        <div class="actions" id="top-actions"></div>
+      </header>
+      <div id="content" aria-live="off"></div>
+    </main>
+  </div>
+  <dialog id="modal" aria-labelledby="modal-title"></dialog>
+  <div id="toast" role="status" hidden></div>
+  <noscript>控制台需要 JavaScript。也可使用 Kea 命令行。</noscript>
+</body>
+</html>

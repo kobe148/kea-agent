@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kobe148/kea-agent/agent"
+	"github.com/kobe148/kea-agent/internal/console"
 	"github.com/kobe148/kea-agent/internal/control"
 )
 
@@ -27,6 +28,7 @@ type endpoint func(http.ResponseWriter, *http.Request, control.Principal) error
 func Handler(s *control.Service, access *control.Access) http.Handler {
 	a := api{service: s, access: access, requests: make(chan struct{}, 64), streams: make(chan struct{}, 16)}
 	mux := http.NewServeMux()
+	console.Mount(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("GET /v1/session", a.auth(a.session))
 	mux.HandleFunc("GET /v1/approvals", a.auth(a.offers))
