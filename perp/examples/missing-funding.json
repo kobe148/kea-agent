@@ -3,6 +3,8 @@
   "scope": {
     "tenant": "demo",
     "ref": "case-42",
+    "account_alias": "sample-a",
+    "pool": "perps-0",
     "network": "simulation",
     "mode": "standard",
     "market": "ETH",
@@ -27,6 +29,8 @@
     "scope": {
       "tenant": "demo",
       "ref": "case-42",
+      "account_alias": "sample-a",
+      "pool": "perps-0",
       "network": "simulation",
       "mode": "standard",
       "market": "ETH",
@@ -52,6 +56,8 @@
     "scope": {
       "tenant": "demo",
       "ref": "case-42",
+      "account_alias": "sample-a",
+      "pool": "perps-0",
       "network": "simulation",
       "mode": "standard",
       "market": "ETH",
@@ -76,6 +82,8 @@
     "scope": {
       "tenant": "demo",
       "ref": "case-42",
+      "account_alias": "sample-a",
+      "pool": "perps-0",
       "network": "simulation",
       "mode": "standard",
       "market": "ETH",
@@ -103,6 +111,8 @@
     "scope": {
       "tenant": "demo",
       "ref": "case-42",
+      "account_alias": "sample-a",
+      "pool": "perps-0",
       "network": "simulation",
       "mode": "standard",
       "market": "ETH",

@@ -92,6 +92,7 @@ func TestDefectsStopPublication(t *testing.T) {
 		{"different fill size", "changed_entry", func(p *packet) { p.Book.Rows[0].Lots = 3 }},
 		{"different kind", "changed_entry", func(p *packet) { p.Book.Rows[4].Kind = "fee" }},
 		{"mark", "scope_mismatch", func(p *packet) { p.State.Scope.Mark = "m-103" }},
+		{"pool", "scope_mismatch", func(p *packet) { p.State.Scope.Pool = "second" }},
 		{"network", "scope_mismatch", func(p *packet) { p.Book.Scope.Network = "hyperliquid-mainnet" }},
 		{"origin", "shared_source", func(p *packet) { p.Book.Origin = p.Source.Origin }},
 		{"flat unrealized", "invalid_mark_scope", func(p *packet) { p.State.Open.Unrealized = "35" }},
@@ -110,6 +111,9 @@ func TestDefectsStopPublication(t *testing.T) {
 			p := balanced(t)
 			tc.edit(&p)
 			last := checkCase(t, p, "perp_reconcile", tc.reason)
+			if tc.reason == "stale_at_capture" && last.Values["age_ms"] != "3001" {
+				t.Fatal(last)
+			}
 			if !last.Review {
 				t.Fatal("unsafe success", last)
 			}
@@ -165,6 +169,7 @@ func TestPrecisionAndFormat(t *testing.T) {
 		}
 	}
 	for _, edit := range []func(*packet){
+		func(p *packet) { p.Book.Scope.Account = "other" }, func(p *packet) { p.Source.Scope.Pool = "" },
 		func(p *packet) { p.Book.Scope.Tenant = "other" }, func(p *packet) { p.State.Scope.Ref = "other" },
 		func(p *packet) { p.Source.Rows[0].Amount = "1e6" }, func(p *packet) { p.Source.Rows[0].Height = 100 },
 		func(p *packet) { p.Source.Rows[0].Kind = "withdrawal" }, func(p *packet) { p.Source.Rows[0].Lots = 0 },
@@ -190,6 +195,9 @@ func TestDownstreamBoundaries(t *testing.T) {
 		{"mixed", "perp_reconcile", "mixed_revisions", func(p *packet) { p.Views.API.Revision = "r16" }},
 		{"order", "perp_risk", "orders_unresolved", func(p *packet) { p.Risk.Pending = new(int64(1)) }},
 		{"order missing", "perp_risk", "limits_unknown", func(p *packet) { p.Risk.Pending = nil }},
+		{"both risk checks", "perp_risk", "orders_and_limit", func(p *packet) {
+			p.State.Open.Lots, p.State.Close.Lots, p.Risk.Pending = new(int64(3)), new(int64(4)), new(int64(1))
+		}},
 		{"risk cap", "perp_risk", "position_over_limit", func(p *packet) {
 			p.State.Open.Lots = new(int64(3))
 			p.State.Close.Lots = new(int64(4))

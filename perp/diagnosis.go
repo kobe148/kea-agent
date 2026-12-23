@@ -35,7 +35,7 @@ func (c Check) stop(code, text string) Check {
 func quality(p packet) Check {
 	s := p.Scope
 	v := map[string]string{"network": s.Network, "market": s.Market, "mode": s.Mode, "asset": s.Asset,
-		"from_height": height(s.From), "height": height(s.Height), "mark_version": s.Mark, "rules_version": s.Rules}
+		"pool": s.Pool, "from_height": height(s.From), "height": height(s.Height), "mark_version": s.Mark, "rules_version": s.Rules}
 	c := Check{Stage: "cut", Values: v}
 	if s.Network != "simulation" && s.Network != "hyperliquid-mainnet" && s.Network != "hyperliquid-testnet" ||
 		s.Mode != "standard" || s.Asset != "USDC" {
@@ -60,7 +60,7 @@ func quality(p packet) Check {
 	if w.Proof != "continuous" {
 		return c.stop("coverage_unknown", "区间未证明连续。请核对空块、文件轮转、补数和冲突记录。")
 	}
-	if w.Head == 0 || max(w.Fills, w.Cash, w.Projection) > w.Head {
+	if w.Head == 0 || w.Head >= 1<<53 || max(w.Fills, w.Cash, w.Projection) > w.Head {
 		return c.stop("invalid_watermark", "流进度与节点高度不相容。核对网络、采样时点及进度定义。")
 	}
 	for _, stream := range []struct {
@@ -82,12 +82,14 @@ func quality(p packet) Check {
 		return c.stop("clock_unknown", "缺少可比的 UTC 采样时间或有效时效预算，无法验证采集时效。")
 	}
 	age := captured.Sub(at)
-	v["age_ms"], v["max_age_ms"] = number(age.Milliseconds()), number(w.MaxAgeMS)
+	// Round up to keep a just-over-budget reading distinguishable in ms.
+	ageMS := (age + time.Millisecond - 1).Milliseconds()
+	v["age_ms"], v["max_age_ms"] = number(ageMS), number(w.MaxAgeMS)
 	if age > time.Duration(w.MaxAgeMS)*time.Millisecond {
 		return c.stop("stale_at_capture", "采样时已超出时效预算。核对时钟和积压，再补齐同一批次。")
 	}
 	c.Code = "cut_covered"
-	c.Text = fmt.Sprintf("导出声明的连续区间覆盖到目标块 %d，采样时延 %d ms。仍需独立核账，不能据此判断当前实时状态。", s.Height, age.Milliseconds())
+	c.Text = fmt.Sprintf("导出声明的连续区间覆盖到目标块 %d，采样时延 %d ms。仍需独立核账，不能据此判断当前实时状态。", s.Height, ageMS)
 	return c
 }
 
@@ -112,7 +114,7 @@ func latency(t *timing) Check {
 	}
 	total := t.Offsets[5]
 	c.Values["trace"], c.Values["total_ms"], c.Values["target_ms"], c.Values["longest"] = t.Trace, number(total), number(t.Target), segment
-	c.Text = fmt.Sprintf("单条事件从节点观测到客户端可见共 %d ms，预算 %d ms，最长段 %s 为 %d ms。", total, t.Target, segment, longest)
+	c.Text = fmt.Sprintf("仅核对计时。单条事件从节点观测到客户端可见共 %d ms，预算 %d ms，最长段 %s 为 %d ms。", total, t.Target, segment, longest)
 	if total > t.Target {
 		return c.stop("latency_over_budget", c.Text+"请沿同一 trace 检查该段排队和处理耗时，单样本不代表 P99。")
 	}

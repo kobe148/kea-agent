@@ -32,6 +32,8 @@ var identifier = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`)
 type scope struct {
 	Tenant  string `json:"tenant"`
 	Ref     string `json:"ref"`
+	Account string `json:"account_alias"`
+	Pool    string `json:"pool"`
 	Network string `json:"network"`
 	Mode    string `json:"mode"`
 	Market  string `json:"market"`
@@ -131,7 +133,7 @@ func utc(s string) (time.Time, bool) {
 }
 
 func (s scope) valid() bool {
-	for _, value := range []string{s.Tenant, s.Ref, s.Network, s.Mode, s.Market, s.Asset, s.Mark, s.Rules} {
+	for _, value := range []string{s.Tenant, s.Ref, s.Account, s.Pool, s.Network, s.Mode, s.Market, s.Asset, s.Mark, s.Rules} {
 		if !identifier.MatchString(value) {
 			return false
 		}
@@ -163,7 +165,7 @@ func Parse(b []byte) (Case, error) {
 	// Never compare or reveal records from a second tenant or resource, even
 	// when both happen to have the same amounts, window and market.
 	same := func(s scope) bool {
-		return s.valid() && s.Tenant == p.Scope.Tenant && s.Ref == p.Scope.Ref
+		return s.valid() && s.Tenant == p.Scope.Tenant && s.Ref == p.Scope.Ref && s.Account == p.Scope.Account
 	}
 	for _, j := range []*journal{p.Source, p.Book} {
 		if j != nil && (!same(j.Scope) || !identifier.MatchString(j.Origin) || j.Rows == nil || len(j.Rows) > maxRows) {

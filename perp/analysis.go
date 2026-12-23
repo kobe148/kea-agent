@@ -80,10 +80,14 @@ func risk(policy *limits, s balances) Check {
 		return c.stop("limits_unknown", "未确认未决订单数量或仓位观察阈值。不能推断可交易额度。")
 	}
 	c.Values["pending_orders"], c.Values["max_abs_lots"] = number(*policy.Pending), number(policy.Limit)
+	over := max(s.closeLots, -s.closeLots) > policy.Limit
+	if *policy.Pending != 0 && over {
+		return c.stop("orders_and_limit", "未决订单尚未核清，期末绝对仓位也已超过观察阈值。请保留预占，分别核实回执、仓位和手数口径。")
+	}
 	if *policy.Pending != 0 {
 		return c.stop("orders_unresolved", "存在未决订单。先核对原始订单及成交回执，保留预占，禁止盲目重发。")
 	}
-	if max(s.closeLots, -s.closeLots) > policy.Limit {
+	if over {
 		return c.stop("position_over_limit", "期末绝对仓位超过本次观察阈值。请核实手数定义和实际风险边界。")
 	}
 	c.Code, c.Text = "risk_slice_checked", "样本内未决订单为零，期末仓位未超过观察阈值。未评估清算、保证金和交易权限。"

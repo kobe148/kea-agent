@@ -12,6 +12,9 @@ import (
 //go:embed examples/missing-funding.json
 var sample []byte
 
+// Template returns a fresh, synthetic input for operators preparing an export.
+func Template() []byte { return slices.Clone(sample) }
+
 // Examples makes the same small set of teaching cases available to the CLI,
 // service, and labeled replay suite. Each case must pass the normal decoder.
 func Examples() ([]Case, error) {
