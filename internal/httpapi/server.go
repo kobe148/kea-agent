@@ -28,6 +28,11 @@ func Handler(s *control.Service, access *control.Access) http.Handler {
 	a := api{service: s, access: access, requests: make(chan struct{}, 64), streams: make(chan struct{}, 16)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	mux.HandleFunc("GET /v1/workflows", a.auth(a.workflows))
+	mux.HandleFunc("POST /v1/workflows", a.auth(a.submitWorkflow))
+	mux.HandleFunc("GET /v1/workflows/{id}", a.auth(a.workflow))
+	mux.HandleFunc("GET /v1/workflows/{id}/artifact", a.auth(a.artifact))
+	mux.HandleFunc("POST /v1/workflows/{id}/{command}", a.auth(a.command))
 	mux.HandleFunc("POST /v1/runs", a.auth(a.submit))
 	mux.HandleFunc("GET /v1/runs/{id}", a.auth(a.get))
 	mux.HandleFunc("GET /v1/runs/{id}/replay", a.auth(a.replay))
