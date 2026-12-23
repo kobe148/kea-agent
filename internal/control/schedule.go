@@ -49,13 +49,17 @@ CREATE TABLE IF NOT EXISTS daily(
 
 // admit runs after idempotency resolution but before creating any new row.
 func (s *Service) admit(ctx context.Context, tx *sql.Tx, tenant string) error {
+	return s.admitN(ctx, tx, tenant, 1)
+}
+
+func (s *Service) admitN(ctx context.Context, tx *sql.Tx, tenant string, n int) error {
 	var all, own int
 	err := tx.QueryRowContext(ctx, `SELECT count(*),count(*) FILTER (WHERE tenant=?)
-  FROM runs WHERE status IN ('ready','waiting','approval')`, tenant).Scan(&all, &own)
+  FROM runs WHERE status IN ('ready','waiting','approval','blocked')`, tenant).Scan(&all, &own)
 	if err != nil {
 		return err
 	}
-	if all >= s.limits.Pending || own >= s.limits.TenantPending {
+	if all+n > s.limits.Pending || own+n > s.limits.TenantPending {
 		return agent.ErrLimit
 	}
 	return nil
@@ -66,7 +70,7 @@ func (s *Service) admit(ctx context.Context, tx *sql.Tx, tenant string) error {
 // counter is durable across processes rather than a goroutine-local cursor.
 func (s *Service) candidate(ctx context.Context, tx *sql.Tx, now int64) (string, error) {
 	var id string
-	err := tx.QueryRowContext(ctx, `SELECT id FROM runs WHERE status IN ('ready','waiting','approval')
+	err := tx.QueryRowContext(ctx, `SELECT id FROM runs WHERE status IN ('ready','waiting','approval','blocked')
   AND deadline_ms<=? ORDER BY deadline_ms,rowid LIMIT 1`, now).Scan(&id)
 	if !errors.Is(err, sql.ErrNoRows) {
 		return id, err
@@ -77,7 +81,10 @@ func (s *Service) candidate(ctx context.Context, tx *sql.Tx, now int64) (string,
   SELECT r.id FROM runs AS r
   LEFT JOIN busy AS b ON b.tenant=r.tenant
   LEFT JOIN dispatch AS d ON d.tenant=r.tenant
+  LEFT JOIN workflow_tasks AS wt ON wt.run_id=r.id
+  LEFT JOIN workflows AS wf ON wf.id=wt.workflow_id
   WHERE r.status='ready' AND r.lease_ms<=? AND coalesce(b.n,0)<?
+    AND (wt.run_id IS NULL OR wf.mode='active')
     AND (SELECT coalesce(sum(n),0) FROM busy)<?
   ORDER BY coalesce(d.turn,0),r.updated_ms,r.rowid LIMIT 1`,
 		now, now, s.limits.TenantActive, s.limits.Active).Scan(&id)

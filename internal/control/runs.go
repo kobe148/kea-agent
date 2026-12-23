@@ -49,34 +49,47 @@ func (s *Service) Submit(ctx context.Context, p Principal, key string, in agent.
 		if err != nil {
 			return err
 		}
-		next, err := s.engine.Registry.Replay(task)
-		if err != nil {
-			return err
-		}
-		raw, err := encode(task)
-		if err != nil {
-			return err
-		}
-		now := s.now()
-		r = Run{Task: task, Next: next, Version: 1, Created: now.UnixMilli(), Updated: now.UnixMilli(), Deadline: now.Add(s.lifetime).UnixMilli()}
-		_, err = tx.ExecContext(ctx, `INSERT INTO runs(id,tenant,actor,idem,request_hash,task,checksum,status,stop,version,attempt,lease_ms,created_ms,updated_ms,deadline_ms)
-   VALUES(?,?,?,?,?,?,?,?,'',1,0,0,?,?,?)`, task.ID, p.owner.Tenant, p.owner.Actor, key, fingerprint, raw, digest(raw), next.Status, r.Created, r.Updated, r.Deadline)
-		if err != nil {
-			return err
-		}
-		if in.Thread != "" {
-			_, err = tx.ExecContext(ctx, `INSERT INTO turns(run_id,tenant,actor,skill,ref,thread) VALUES(?,?,?,?,?,?)`, task.ID, p.owner.Tenant, p.owner.Actor, in.Skill, in.Ref, in.Thread)
-			if err != nil {
-				return err
-			}
-		}
-		created = true
-		return s.append(ctx, tx, r, agent.Event{Kind: "run.created", Code: next.Reason})
+		r, err = s.insertRun(ctx, tx, task, key, fingerprint, false)
+		created = err == nil
+		return err
 	})
 	if err != nil {
 		return Run{}, false, err
 	}
 	return r, created, nil
+}
+
+// insertRun is shared by standalone and graph admission. A dependent task
+// starts with no dispatchable status, even before its first worker exists.
+func (s *Service) insertRun(ctx context.Context, tx *sql.Tx, task agent.Task, key, fingerprint string, held bool) (Run, error) {
+	next, err := s.engine.Registry.Replay(task)
+	if err != nil {
+		return Run{}, err
+	}
+	if held {
+		if next.Status != agent.Ready && next.Status != agent.Waiting {
+			return Run{}, agent.ErrInput
+		}
+		next = heldDecision()
+	}
+	raw, err := encode(task)
+	if err != nil {
+		return Run{}, err
+	}
+	now := s.now()
+	r := Run{Task: task, Next: next, Version: 1, Created: now.UnixMilli(), Updated: now.UnixMilli(), Deadline: now.Add(s.lifetime).UnixMilli()}
+	_, err = tx.ExecContext(ctx, `INSERT INTO runs(id,tenant,actor,idem,request_hash,task,checksum,status,stop,version,attempt,lease_ms,created_ms,updated_ms,deadline_ms)
+   VALUES(?,?,?,?,?,?,?,?,'',1,0,0,?,?,?)`, task.ID, task.Owner.Tenant, task.Owner.Actor, key, fingerprint, raw, digest(raw), next.Status, r.Created, r.Updated, r.Deadline)
+	if err != nil {
+		return Run{}, err
+	}
+	if in := task.Input; in.Thread != "" {
+		_, err = tx.ExecContext(ctx, `INSERT INTO turns(run_id,tenant,actor,skill,ref,thread) VALUES(?,?,?,?,?,?)`, task.ID, task.Owner.Tenant, task.Owner.Actor, in.Skill, in.Ref, in.Thread)
+		if err != nil {
+			return Run{}, err
+		}
+	}
+	return r, s.append(ctx, tx, r, agent.Event{Kind: "run.created", Code: next.Reason})
 }
 
 func (s *Service) owned(ctx context.Context, tx *sql.Tx, d directory, p Principal, id string) (Run, error) {
@@ -96,7 +109,7 @@ func (s *Service) owned(ctx context.Context, tx *sql.Tx, d directory, p Principa
 	if err != nil {
 		return Run{}, err
 	}
-	if !d.permits(p.owner, r.Task.Input) {
+	if !r.permitted(d) {
 		return Run{}, ErrNotFound
 	}
 	return r, nil
@@ -191,6 +204,9 @@ func (s *Service) mutate(ctx context.Context, p Principal, id string, version in
 			return err
 		}
 		if r.Version != version {
+			return ErrConflict
+		}
+		if kind == "run.amended" && r.flow != nil && (r.flow.mode != "active" || r.SourceChanged) {
 			return ErrConflict
 		}
 		if err := change(&r); err != nil {

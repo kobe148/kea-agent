@@ -138,7 +138,7 @@ func readTrace(ctx context.Context, tx *sql.Tx, r Run) (Trace, error) {
 			}
 			version = 1
 			lastReason = ev.Code
-		case "run.amended", "run.halted", "run.cancelled", "approval.decided":
+		case "run.amended", "run.released", "run.halted", "run.cancelled", "approval.decided":
 			if ev.Kind == "approval.decided" {
 				b, err := encode(r.Action)
 				if r.Action == nil || err != nil || ev.Proof != "" && ev.Proof != digest(b) {

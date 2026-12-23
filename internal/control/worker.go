@@ -30,11 +30,15 @@ func (s *Service) claim(ctx context.Context) (Run, bool, error) {
 		if err == nil {
 			_, err = readTrace(ctx, tx, r)
 		}
+		if err == nil && r.Deadline > now.UnixMilli() && r.permitted(d) {
+			err = s.checkParents(ctx, tx, r)
+		}
+		if errors.Is(err, agent.ErrChanged) {
+			r.halt("source_changed")
+			return s.commit(ctx, tx, &r, "run.halted")
+		}
 		if errors.Is(err, ErrCorrupt) {
-			// Keep a damaged checkpoint intact for inspection. Never let it starve
-			// unrelated tasks by remaining first in the ready queue.
-			_, err = tx.ExecContext(ctx, `UPDATE runs SET status='corrupt',lease_ms=0 WHERE id=?`, id)
-			return err
+			return quarantine(ctx, tx, id)
 		}
 		if err != nil {
 			return err
@@ -42,7 +46,7 @@ func (s *Service) claim(ctx context.Context) (Run, bool, error) {
 		switch {
 		case r.Deadline <= now.UnixMilli():
 			r.halt("expired")
-		case !d.permits(r.Task.Owner, r.Task.Input):
+		case !r.permitted(d):
 			r.halt("access_denied")
 		case !s.engine.Registry.Current(r.Task):
 			r.halt("source_changed")
@@ -95,7 +99,7 @@ func (s *Service) progress(ctx context.Context, r Run, ev *agent.Event) error {
 		if err := s.live(ctx, tx, r); err != nil {
 			return err
 		}
-		if !d.permits(r.Task.Owner, r.Task.Input) {
+		if !r.permitted(d) {
 			return agent.ErrDenied
 		}
 		if ev == nil {
@@ -110,7 +114,7 @@ func (s *Service) finish(ctx context.Context, r Run, tr agent.Transition, cause 
 		if err := s.live(ctx, tx, r); err != nil {
 			return err
 		}
-		if !d.permits(r.Task.Owner, r.Task.Input) {
+		if !r.permitted(d) {
 			cause = agent.ErrDenied
 		}
 		if cause != nil {
@@ -185,4 +189,19 @@ func (s *Service) WorkOne(ctx context.Context) (bool, error) {
 		return true, nil
 	}
 	return true, err
+}
+
+func quarantine(ctx context.Context, tx *sql.Tx, id string) error {
+	// Keep a damaged checkpoint intact for inspection. Never let it starve
+	// unrelated tasks by remaining first in the ready queue.
+	// Quarantine an inconsistent graph as a unit. Its other leases
+	// must also lose the right to commit.
+	if _, err := tx.ExecContext(ctx, `UPDATE workflows SET mode='corrupt' WHERE id IN
+                (SELECT workflow_id FROM workflow_tasks WHERE run_id=?)`, id); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE runs SET status='corrupt',lease_ms=0 WHERE id=? OR
+                (status IN ('ready','waiting','approval','blocked') AND id IN (SELECT run_id FROM workflow_tasks WHERE
+                  workflow_id IN (SELECT workflow_id FROM workflow_tasks WHERE run_id=?)))`, id, id)
+	return err
 }

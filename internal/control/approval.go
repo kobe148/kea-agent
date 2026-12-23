@@ -83,11 +83,22 @@ func (s *Service) reviewable(ctx context.Context, tx *sql.Tx, d directory, p Pri
 		return Run{}, err
 	}
 	if !d.approve[p.owner][Resource{Skill: r.Task.Input.Skill, Ref: r.Task.Input.Ref}] ||
-		!d.permits(r.Task.Owner, r.Task.Input) {
+		!r.permitted(d) {
 		return Run{}, ErrNotFound
 	}
-	if r.SourceChanged && r.Action == nil {
-		return Run{}, ErrConflict
+	if r.Action == nil {
+		if r.Next.Status != agent.Approval {
+			return Run{}, ErrConflict
+		}
+		if r.SourceChanged || r.flow != nil && r.flow.mode != "active" {
+			return Run{}, ErrConflict
+		}
+		if err := s.checkParents(ctx, tx, r); err != nil {
+			if errors.Is(err, agent.ErrChanged) {
+				return Run{}, ErrConflict
+			}
+			return Run{}, err
+		}
 	}
 	if _, err = readTrace(ctx, tx, r); err != nil {
 		return Run{}, err

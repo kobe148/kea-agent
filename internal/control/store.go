@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kobe148/kea-agent/agent"
+	"github.com/kobe148/kea-agent/internal/orchestration"
 	_ "modernc.org/sqlite" // Pure Go driver, registered as "sqlite".
 )
 
@@ -127,6 +128,9 @@ func (s *Service) inTx(ctx context.Context, fn func(*sql.Tx, directory) error) e
 // Run is a verified projection. Never store a model's answer as truth. The
 // decision is derived again from the checkpoint and an optional host stop.
 type Run struct {
+	WorkflowID    string `json:"workflow_id,omitempty"`
+	Node          string `json:"node,omitempty"`
+	flow          *manifest
 	SourceChanged bool           `json:"source_changed,omitzero"`
 	Action        *Receipt       `json:"action,omitzero"`
 	Task          agent.Task     `json:"task"`
@@ -163,12 +167,12 @@ func encode(v any) ([]byte, error) { return json.Marshal(v, json.Deterministic(t
 func (s *Service) load(ctx context.Context, tx *sql.Tx, id string) (Run, error) {
 	var r Run
 	var raw []byte
-	var checksum string
+	var checksum, key string
 	var o agent.Owner
 	var status agent.Status
-	err := tx.QueryRowContext(ctx, `SELECT task,checksum,tenant,actor,status,stop,version,attempt,lease_ms,
+	err := tx.QueryRowContext(ctx, `SELECT idem,coalesce((SELECT workflow_id FROM workflow_tasks WHERE run_id=runs.id),''),task,checksum,tenant,actor,status,stop,version,attempt,lease_ms,
   created_ms,updated_ms,deadline_ms,coalesce((SELECT units FROM reservations WHERE run_id=runs.id),0) FROM runs WHERE id=?`, id).
-		Scan(&raw, &checksum, &o.Tenant, &o.Actor, &status, &r.stop, &r.Version, &r.Attempts, &r.leaseUntil, &r.Created, &r.Updated, &r.Deadline, &r.Units)
+		Scan(&key, &r.WorkflowID, &raw, &checksum, &o.Tenant, &o.Actor, &status, &r.stop, &r.Version, &r.Attempts, &r.leaseUntil, &r.Created, &r.Updated, &r.Deadline, &r.Units)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Run{}, ErrNotFound
 	}
@@ -178,6 +182,9 @@ func (s *Service) load(ctx context.Context, tx *sql.Tx, id string) (Run, error) 
 	if digest(raw) != checksum || json.Unmarshal(raw, &r.Task, json.RejectUnknownMembers(true)) != nil ||
 		r.Task.ID != id || r.Task.Owner != o || r.Version < 1 || r.Attempts < 0 {
 		return Run{}, ErrCorrupt
+	}
+	if err := r.bind(ctx, tx, key); err != nil {
+		return Run{}, err
 	}
 	r.Next, err = s.engine.Registry.Replay(r.Task)
 	if err != nil {
@@ -192,6 +199,12 @@ func (s *Service) load(ctx context.Context, tx *sql.Tx, id string) (Run, error) 
 			return Run{}, ErrCorrupt
 		}
 		r.halt(r.stop)
+	}
+	if status == orchestration.Blocked {
+		if r.flow == nil || r.Attempts != 0 || r.Version != 1 || (r.Next.Status != agent.Ready && r.Next.Status != agent.Waiting) {
+			return Run{}, ErrCorrupt
+		}
+		r.Next = heldDecision()
 	}
 	r.SourceChanged = !s.engine.Registry.Current(r.Task)
 	if r.Next.Status != status {
@@ -236,6 +249,24 @@ func (s *Service) append(ctx context.Context, tx *sql.Tx, r Run, ev agent.Event)
 // commit updates the checkpoint and appends its outcome in a single transaction.
 // A claimant must first compare its attempt, version and lease to the live row.
 func (s *Service) commit(ctx context.Context, tx *sql.Tx, r *Run, kind string) error {
+	if err := s.persist(ctx, tx, r, kind); err != nil {
+		return err
+	}
+	if r.flow != nil && !orchestration.Pending(r.Next.Status) {
+		err := s.coordinate(ctx, tx, r.flow)
+		if errors.Is(err, ErrCorrupt) && kind == "run.halted" {
+			// A broken sibling must not leave this job at the head of the
+			// queue on every expiry or policy revocation.
+			return quarantine(ctx, tx, r.Task.ID)
+		}
+		return err
+	}
+	return nil
+}
+
+// persist applies one transition. The coordinator calls this directly while
+// walking the graph so fan-out cannot recursively rescan the same children.
+func (s *Service) persist(ctx context.Context, tx *sql.Tx, r *Run, kind string) error {
 	raw, err := encode(r.Task)
 	if err != nil {
 		return err

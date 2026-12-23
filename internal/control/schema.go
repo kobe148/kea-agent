@@ -19,17 +19,20 @@ func initialize(ctx context.Context, db *sql.DB) error {
 	if err = tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 1 {
+	if version > 2 {
 		return ErrCorrupt
 	}
-	if _, err = tx.ExecContext(ctx, schema+capacitySchema+approvalSchema); err != nil {
+	if _, err = tx.ExecContext(ctx, schema+capacitySchema+approvalSchema+workflowSchema); err != nil {
 		return err
 	}
 	if version == 0 {
 		if err = seedHeads(ctx, tx); err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=1"); err != nil {
+	}
+	// Older binaries must never dispatch a paused workflow.
+	if version < 2 {
+		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=2"); err != nil {
 			return err
 		}
 	}
