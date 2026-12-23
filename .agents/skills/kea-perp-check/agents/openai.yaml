@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kea 永续数据排查"
+  short_description: "用 Kea 只读核对永续账本、数据缺口、持仓与单条事件延迟"
+  default_prompt: "请用 $kea-perp-check 演示资金费漏记，说明首个证据缺口和下一项只读核验。"
