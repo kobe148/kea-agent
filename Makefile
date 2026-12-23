@@ -13,7 +13,7 @@ test:
 	$(GO) test -p $(PARALLEL) -count=1 ./...
 
 check:
-	@files="$$(gofmt -l agent adapters cmd gateway internal sandbox skills)"; \
+	@files="$$(gofmt -l agent adapters cmd gateway internal perp sandbox skills)"; \
 		if [ -n "$$files" ]; then printf 'Run gofmt on\n%s\n' "$$files"; exit 1; fi
 	$(GO) mod verify
 	$(GO) vet -p $(PARALLEL) ./...
