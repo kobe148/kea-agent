@@ -282,3 +282,12 @@ dialog .box-title{padding:15px 24px}
   .node-foot small{display:none}
 }
 @media(max-width:365px){.node-title .icon{display:none}.node{width:80px}.lane{gap:6px}}
+
+.form details summary{font-size:13px;cursor:pointer;color:var(--green)}
+.form details textarea{margin-top:10px}
+@media(max-width:430px){
+  #top-actions .btn .icon,#top-actions .primary .icon{display:none}
+  #top-actions .btn,#top-actions .primary{font-size:12px;padding:7px}
+  header{padding:0 10px}
+}
+@media(max-width:340px){header{flex-wrap:wrap;height:auto;padding:9px 10px}}

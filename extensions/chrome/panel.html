@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Kea 排查</title>
+    <link rel="stylesheet" href="panel.css" />
+    <script type="module" src="panel.js"></script>
+  </head>
+  <body>
+    <div class="top"><img src="kea.png" width="32" height="32" alt="" /><b>Kea</b><span>浏览器排查</span></div>
+    <main>
+      <p id="state" role="status">等待授权</p>
+      <h1 id="site">当前标签页</h1>
+      <p id="info">只允许当前文档。切换标签、跳转页面或关闭面板会停止。不会读取登录凭据。</p>
+      <div id="pair">
+        <label for="key">控制台配对码</label>
+        <input id="key" type="password" autocomplete="off" placeholder="粘贴一次性配对码" />
+        <button id="allow">授权当前页并查看步骤</button>
+      </div>
+      <section id="step" hidden>
+        <h2 id="title"></h2>
+        <p id="target"></p>
+        <button id="execute">开始检查</button>
+      </section>
+      <button id="stop" class="stop" hidden>停止并解除连接</button>
+      <p id="error" role="alert"></p>
+      <div id="results"></div>
+    </main>
+  </body>
+</html>

@@ -9,7 +9,7 @@ import (
 	"github.com/kobe148/kea-agent/docs/assets"
 )
 
-//go:embed index.html app.css app.js ui.js
+//go:embed index.html app.css app.js ui.js lab.html lab.js
 var files embed.FS
 
 // Mount exposes an explicit allowlist. Never serve an operator directory,
@@ -17,6 +17,8 @@ var files embed.FS
 func Mount(mux *http.ServeMux) {
 	for _, asset := range []struct{ route, file, mime string }{
 		{"/{$}", "index.html", "text/html; charset=utf-8"},
+		{"/browser-lab", "lab.html", "text/html; charset=utf-8"},
+		{"/lab.js", "lab.js", "text/javascript; charset=utf-8"},
 		{"/app.js", "app.js", "text/javascript; charset=utf-8"},
 		{"/ui.js", "ui.js", "text/javascript; charset=utf-8"},
 		{"/app.css", "app.css", "text/css; charset=utf-8"},

@@ -128,6 +128,8 @@ function navigate(next,id="") {
   }));
   $("#page-title").replaceChildren(el("b","",tabs[page]),el("span","connected",el("i",""),"本地服务"));
   const controls=[action("刷新","refresh",()=>refresh(true))];
+  if ((page==="flow" || page==="tasks") && auth.session.read.some(g=>g.skill==="browser"))
+    controls.push(button("排查网页","search",()=>pairDialog()));
   if ((page==="flow" || page==="tasks") && auth.session.read.length)
     controls.push(button(page==="flow"?"新建工作流":"新建任务","plus",createDialog,"primary"));
   $("#top-actions").replaceChildren(...controls);
@@ -346,7 +348,7 @@ function showDetail() {
 
 const reasons={
   dependency_failed:"上游未通过，已停止本分支，未调用工具。",await_dependencies:"等待所有上游任务通过。",
-  cancelled:"本次任务已取消。",expired:"已超过任务截止时间。",source_changed:"数据版本已变化，请新建任务。",
+  browser_disconnected:"Chrome 会话已到期。为防止重复点击，系统不会重试。",cancelled:"本次任务已取消。",expired:"已超过任务截止时间。",source_changed:"数据版本已变化，请新建任务。",
   external_outcome_unknown:"外部执行结果未知，未自动重试。请由受信任的操作员核实进程。",access_denied:"资源授权已撤销。",
   timeout:"调用超时，请核对执行记录。",budget_exhausted:"预留预算不足，未发起下一步调用。",
   invalid_evidence:"返回内容未通过证据校验。",unavailable:"工具不可用，未采用未经核实的结果。",
@@ -360,9 +362,16 @@ function details(run,trace,node,paused) {
     el("h2","",nameOf(run.task.input.skill)),badge(node?active(node):next.status)),
     el("div","meta",copyID(run.task.id),el("span","",modeOf(run.task.data_mode)),el("span","",run.task.input.ref)));
   const body=el("div","pane-body");
-  const explanation=next.answer || reasons[next.reason] || (paused?"已暂停新派发，已领取的步骤可以完成。":"等待下一条已核验的回执。");
+  const tab=run.browser;
+  const progress=tab?.phase==="active"?
+    "Chrome 已连接 · 已完成 "+tab.completed+" / "+tab.count+" 步。"+(tab.in_flight?"等待当前步骤的回执。":"请在侧栏确认下一步。"):
+    tab?.phase==="issued"?"配对码已生成，等待你在目标页面点击 Kea 并确认授权。":
+    tab?.phase==="expired"?"配对码已过期。重新生成后，旧码将无法使用。":"";
+  const explanation=progress || next.answer || reasons[next.reason] || (paused?"已暂停新派发，已领取的步骤可以完成。":"等待下一条已核验的回执。");
   body.append(el("div","outcome "+next.status,el("p","",explanation),next.reason?el("small","mono",next.reason):null));
   if (run.source_changed) body.append(el("p","warning","当前数据源与历史快照不同。"));
+  if (next.reason==="browser_required" && !paused && tab?.phase!=="active")
+    body.append(button(tab?"重新生成配对码":"连接 Chrome","plus",()=>pairDialog(run),"primary"));
   if (next.status==="approval") body.append(el("p","muted","请由独立审批人在审批中心核对本地工单。"));
   if (next.status==="waiting" && !paused && run.task.input.skill==="reconcile")
     body.append(button("补充参数","plus",()=>amend(run)));
@@ -398,8 +407,13 @@ function details(run,trace,node,paused) {
       break;
     }
     case "证据":
-      body.append(el("h3","","业务输入"),code(run.task.input));
-      for (const s of run.task.steps) body.append(el("h3","mono",s.fact.tool),code(s.fact));
+      if (run.task.input.skill==="browser" && run.task.steps.length) {
+        const observations=JSON.parse(run.task.steps[0].fact.values.observations);
+        body.append(el("h3","","Chrome 观测"),browserSummary(observations),code(observations));
+      } else {
+        body.append(el("h3","","业务输入"),code(run.task.input));
+        for (const s of run.task.steps) body.append(el("h3","mono",s.fact.tool),code(s.fact));
+      }
       if (run.action) body.append(el("h3","","审批回执"),code(run.action));
       break;
     case "上游消息":
@@ -438,7 +452,15 @@ function offers(items) {
       el("p","checksum","提案摘要",el("span","mono",p.digest)),copyID(p.run_id),
       el("div","actions",button("拒绝",null,()=>vote(p,"reject")),button("确认建单","check",()=>vote(p,"approve"),"primary")))));
 }
+let pairTimer;
+dialog.addEventListener("close",()=>{
+  if (dialog.open) return;
+  clearTimeout(pairTimer);
+  // Discard any expired or dismissed one-time code from the document.
+  dialog.replaceChildren();
+});
 function modal(title,...items) {
+  clearTimeout(pairTimer);
   const heading=el("h2","",title);
   heading.id="modal-title";
   const error=el("div","form-error");
@@ -579,6 +601,7 @@ function createDialog(event,initial) {
     const modes=inputs.map(input=>grantFor(input)?.data_mode);
     const notes=[];
     if (modes.some(x=>!x)) notes.push("含未授权或未绑定的数据源。");
+    if (modes.includes("browser")) notes.push("需要在指定的 Chrome 标签页中单独授权。");
     if (modes.includes("external")) notes.push("外部执行会向配置的供应商发送批准的源码，可能产生费用。");
     if (modes.includes("live")) notes.push("将访问配置的实时数据源。");
     if (modes.includes("export")) notes.push("将读取已绑定的业务快照。");
@@ -604,4 +627,132 @@ function createDialog(event,initial) {
   });
   modal(group?"新建工作流":"新建任务",el("label","",group?"工作流模板":"技能与对象",options),
     help,area,warning,submit);
+}
+
+
+function browserSummary(observations) {
+  const m=observations[0]?.metrics;
+  const box=el("div","info");
+  if (m?.width) box.append(field("可用视口",m.width+" × "+m.height),
+    field("首字节",m.ttfb_ms?m.ttfb_ms+" ms":"未观测到"),field("可见请求",m.requests+" 个"),
+    field("状态不可见",m.opaque+" 个"),field("4xx / 5xx",m.http_4xx+" / "+m.http_5xx),
+    field("最慢请求",m.slowest_ms?m.slowest_ms+" ms":"未观测到"));
+  if (m?.resources>=250) box.append(el("p","warning","资源历史可能受缓冲区限制，建议结合实时采样判断。"));
+  for (const {op,code,metrics:v} of observations.slice(1)) {
+    if (code!=="ok") box.append(field(op,code));
+    else if (op==="sample") box.append(field("DOM 变化",v.updates+" 次 / "+v.elapsed_ms+" ms"),field("长任务",v.long_tasks+" 个"),
+      field("采样请求",v.requests+" 个"),field("采样状态不可见",v.opaque+" 个"),
+      field("采样 4xx / 5xx",v.http_4xx+" / "+v.http_5xx));
+    else if (op==="focus") box.append(field("目标尺寸",v.width+" × "+v.height),field("中心遮挡",v.covered?"有":"无"));
+    else if (op==="count") box.append(field("可见 / 匹配",v.visible+" / "+v.matches));
+    else if (op==="click") box.append(field("确认点击","已派发"));
+  }
+  box.append(el("p","muted","浏览器可见范围内的观测。DOM 更新不能证明业务数据新鲜，跨域状态不可见时需另查服务日志。"));
+  return box;
+}
+
+function option(value,title) {
+  const item=el("option","",title);
+  item.value=value;
+  return item;
+}
+
+// Only offer exact grants from the current session. An existing run cannot
+// be switched to another site. Starting an investigation never authorizes it.
+function pairDialog(run) {
+  const sites=el("select","");
+  const grants=auth.session.read.filter(g=>g.skill==="browser" && (!run || g.ref===run.task.input.ref));
+  for (const {ref} of grants) sites.append(option(ref,ref==="local-tab"?"本机演练页":"https://"+ref));
+  if (!sites.length) {notice("当前账号没有可用的浏览器站点。");return;}
+  sites.disabled=Boolean(run);
+  const preset=el("select","");
+  const plan=el("textarea","");
+  plan.spellcheck=false;
+  plan.setAttribute("aria-label","排查步骤");
+  const editor=el("details","",el("summary","","查看或编辑步骤 JSON"),plan);
+  const fill=()=>{
+    const steps=[{op:"inspect"}];
+    switch(preset.value) {
+      case "lab": steps.push({op:"click",target:"button",label:"显示延迟"},{op:"focus",target:"#latency"});break;
+      case "updates": steps.push({op:"sample",target:"body"});break;
+      case "rows": steps.push({op:"count",target:"[role=row]"},{op:"sample",target:"[role=row]"});break;
+      case "locate": steps.push({op:"focus",target:"main"});break;
+    }
+    plan.value=JSON.stringify(steps,null,2);
+    editor.open=preset.value==="locate";
+  };
+  sites.onchange=()=>{
+    preset.replaceChildren();
+    if (sites.value==="local-tab") preset.append(option("lab","演练点击并定位延迟明细"));
+    preset.append(option("updates","页面性能与 2 秒更新采样"),option("inspect","只查看页面概况"),
+      option("rows","统计并观察表格行 [role=row]"),option("locate","定位指定元素 · 可修改选择器"));
+    fill();
+  };
+  preset.onchange=fill;
+  sites.onchange();
+  let key,previous;
+  const generate=button("生成配对码","lock",async()=>{
+    generate.disabled=true;
+    const site=sites.value;
+    const locked=sites.disabled;
+    sites.disabled=true;
+    try {
+      const steps=JSON.parse(plan.value);
+      if (!Array.isArray(steps) || steps[0]?.op!=="inspect" || steps.length>6) throw new SyntaxError();
+      if (!run) {
+        if (previous!==site) {key=crypto.randomUUID();previous=site;}
+        run=await post("runs",{skill:"browser",ref:site},key);
+        if (!dialog.open || !dialog.contains(generate)) return;
+        navigate("tasks",run.task.id);
+      }
+      const link=await post("runs/"+run.task.id+"/browser",{version:run.version,plan:steps});
+      if (!dialog.open || !dialog.contains(generate)) return;
+      showPair(run,link);
+      refresh(true);
+    } catch(err) {
+      if (dialog.contains(generate)) {
+        editor.open=true;
+        $(".form-error").textContent=err instanceof SyntaxError || err.status===400?
+          "请检查步骤。第一步必须为 inspect，最多 6 步，仅支持简单选择器与受限点击。":describe(err);
+      }
+    } finally {generate.disabled=false;sites.disabled=locked || Boolean(run);}
+  },"primary");
+  modal("连接 Chrome",el("label","","目标页面",sites),el("label","","排查方案",preset),
+    el("p","muted","每一步都要在 Chrome 侧栏确认。切换标签、跳转或关闭侧栏会停止。"),editor,generate);
+}
+
+// The extension receives one short-lived job code after a trusted click.
+// Never hand the account's bearer token to the extension or put it in a URL.
+function showPair(run,link) {
+  const site=link.site, code=location.port+"."+link.secret;
+  const connect=el("button","primary","打开排查窗口");
+  connect.type="button";
+  connect.id="kea-open-tab";
+  connect.dataset.site=site;
+  connect.dataset.code=link.secret;
+  connect.dataset.deadline=String(link.deadline_ms);
+  const installed=document.documentElement.dataset.keaExtension==="ready" && location.hostname==="127.0.0.1";
+  const copy=button("复制配对码","copy",async()=>{
+    try {await navigator.clipboard.writeText(code);copy.textContent="已复制";}
+    catch {value.type="text";value.select();copy.textContent="请手动复制";}
+  });
+  const value=el("input","mono");
+  value.type="password";
+  value.readOnly=true;
+  value.autocomplete="off";
+  value.value=code;
+  value.setAttribute("aria-label","一次性配对码");
+  const status=el("p","muted","有效期至 "+when(link.deadline_ms)+"，只用于这次任务。请勿分享。");
+  const renew=button("重新配对","refresh",()=>pairDialog(run));
+  modal("授权一个标签页",el("h3","",site==="local-tab"?"本机演练页":"https://"+site),
+    el("p","",installed?"打开独立窗口后，找到绿色的 Kea 排查标签。点击拼图里的 Kea，或按 ⌥⇧K（Alt+Shift+K），再在侧栏授权。":
+      "请在 Chrome 加载 Kea 扩展后刷新控制台。也可在已有页面点击扩展图标并粘贴配对码。"),
+    installed?connect:null,el("label","","在已有标签页配对",value),el("div","actions",copy,renew),status);
+  pairTimer=setTimeout(()=>{
+    if (!dialog.contains(value)) return;
+    status.textContent="配对码已过期。如已连接，请在侧栏继续。尚未连接可点重新配对。";
+    connect.disabled=copy.disabled=true;
+    delete connect.dataset.code;
+    value.value="";
+  },Math.max(0,link.deadline_ms-Date.now()));
 }

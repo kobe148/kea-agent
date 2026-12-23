@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Kea · 标签页排查",
+  "version": "0.1.0",
+  "minimum_chrome_version": "116",
+  "description": "打开带分组标记的独立窗口。只在明确授权的当前页面内核对布局、DOM 更新和性能。",
+  "permissions": ["activeTab", "scripting", "sidePanel", "tabGroups", "storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "background.js" },
+  "icons": { "128": "kea.png" },
+  "action": { "default_icon": "kea.png", "default_title": "Kea · 授权当前页或停止排查" },
+  "commands": { "_execute_action": { "suggested_key": { "default": "Alt+Shift+K" } } },
+  "side_panel": { "default_path": "panel.html" },
+  "content_scripts": [{ "matches": ["http://127.0.0.1/*"], "js": ["bridge.js"] }]
+}

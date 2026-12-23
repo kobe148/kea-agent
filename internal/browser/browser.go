@@ -76,10 +76,11 @@ type Observation struct {
 var fields = map[string][]string{
 	"inspect": {"width", "height", "overflow_px", "ttfb_ms", "dom_ms", "load_ms", "paint_ms",
 		"resources", "requests", "opaque", "http_4xx", "http_5xx", "slowest_ms", "broken_images", "rows", "canvases"},
-	"count":  {"matches", "visible"},
-	"sample": {"matches", "visible", "updates", "elapsed_ms", "long_tasks", "max_task_ms"},
-	"focus":  {"matches", "visible", "width", "height", "covered", "overflow_px"},
-	"click":  {"matches", "visible"},
+	"count": {"matches", "visible"},
+	"sample": {"matches", "visible", "updates", "elapsed_ms", "long_tasks", "max_task_ms",
+		"resources", "requests", "opaque", "http_4xx", "http_5xx", "slowest_ms"},
+	"focus": {"matches", "visible", "width", "height", "covered", "overflow_px"},
+	"click": {"matches", "visible"},
 }
 
 func (o Observation) Valid() bool {
@@ -104,10 +105,14 @@ func (o Observation) Valid() bool {
 		}
 	}
 	m := o.Metrics
+	if o.Op == "inspect" || o.Op == "sample" {
+		if m["requests"] > m["resources"] || m["opaque"]+m["http_4xx"]+m["http_5xx"] > m["requests"] || m["requests"] == 0 && m["slowest_ms"] > 0 {
+			return false
+		}
+	}
 	switch o.Op {
 	case "inspect":
-		return m["width"] > 0 && m["height"] > 0 && m["requests"] <= m["resources"] &&
-			m["opaque"]+m["http_4xx"]+m["http_5xx"] <= m["requests"]
+		return m["width"] > 0 && m["height"] > 0
 	case "sample":
 		if m["elapsed_ms"] < 1000 || m["elapsed_ms"] > 15000 {
 			return false
@@ -190,7 +195,7 @@ func decide(_ agent.Input, steps []agent.Step) agent.Decision {
 		return review("browser_"+last.Code, "当前标签页未完成指定检查。核对页面状态、目标元素和遮挡情况。")
 	}
 	m := e[0].Metrics
-	if m["http_5xx"]+m["http_4xx"] > 0 {
+	if slices.ContainsFunc(e, func(o Observation) bool { return o.Metrics["http_5xx"]+o.Metrics["http_4xx"] > 0 }) {
 		return review("browser_http_errors", "浏览器观察到失败的 HTTP 请求。需结合请求时间与服务端日志定位。")
 	}
 	if slices.ContainsFunc(e, func(o Observation) bool { return o.Metrics["covered"] > 0 || o.Metrics["overflow_px"] > 0 }) {

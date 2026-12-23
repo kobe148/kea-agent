@@ -56,6 +56,7 @@ export function action(title, glyph, click) {
   return b;
 }
 const names = {
+  browser:"浏览器排查",
   perp_quality:"数据质量", perp_latency:"链路延迟", perp_reconcile:"账本核对", perp_position:"仓位核对",
   perp_trader:"收益归因", perp_risk:"风险检查", incident:"故障诊断", knowledge:"知识检索",
   reconcile:"金额对账", analytics:"数据分析", delivery:"交付检查", code_review:"Go 静态审查",
@@ -66,11 +67,11 @@ const states = {
   done:"已完成", skipped:"上游阻断", blocked:"等待依赖", review:"需复核", cancelled:"已取消",
 };
 export const nameOf = skill => names[skill] || skill;
-export const modeOf = mode => ({example:"内置样例", export:"本地快照", live:"实时数据", external:"外部执行"})[mode] || "未标记";
+export const modeOf = mode => ({browser:"Chrome 标签页",example:"内置样例", export:"本地快照", live:"实时数据", external:"外部执行"})[mode] || "未标记";
 export const symbols = skill => ({
   perp_quality:"shield",perp_reconcile:"database",perp_position:"layers",perp_trader:"chart",
   perp_risk:"shield",perp_latency:"pulse",analytics:"chart",knowledge:"search",incident:"approval",
-  agent_review:"code",code_review:"code",delivery:"branch",redis:"database",websocket:"pulse",
+  browser:"search",agent_review:"code",code_review:"code",delivery:"branch",redis:"database",websocket:"pulse",
 })[skill] || "layers";
 export const active = n => n.in_flight ? "running" : n.reason==="dependency_failed" ? "skipped" : n.status;
 export const terminal = status => ["done","review","cancelled"].includes(status);

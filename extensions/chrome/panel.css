@@ -1,0 +1,97 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  font:
+    14px/1.55 system-ui,
+    "PingFang SC",
+    sans-serif;
+  margin: 0;
+  color: #19362f;
+  background: #f5f8f6;
+}
+main {
+  padding: 19px;
+}
+.top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #113b34;
+  color: #fff;
+  padding: 13px 20px;
+}
+.top b {
+  font-size: 19px;
+}
+.top span {
+  color: #d1e9de;
+  font-size: 13px;
+}
+h1 {
+  font-size: 20px;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+h2 {
+  font-size: 15px;
+  margin: 0;
+}
+p {
+  color: #526b63;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#state {
+  font-weight: 600;
+  color: #116949;
+}
+button,
+input {
+  display: block;
+  width: 100%;
+  padding: 11px;
+  border-radius: 8px;
+  font: inherit;
+  border: 1px solid #d4e1db;
+  margin-top: 9px;
+}
+button {
+  background: #0d7159;
+  color: white;
+  font-weight: 600;
+  border: 0;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.stop {
+  color: #972923;
+  background: #ffebe6;
+}
+section,
+#pair,
+article {
+  background: white;
+  border: 1px solid #dbe6e0;
+  margin-top: 18px;
+  border-radius: 13px;
+  padding: 15px;
+}
+#error {
+  color: #a93430;
+}
+.row {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  margin-top: 9px;
+  color: #526b62;
+  font-size: 12px;
+}
+.row b {
+  color: #153e35;
+  font-variant-numeric: tabular-nums;
+}
