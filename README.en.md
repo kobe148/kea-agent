@@ -42,6 +42,25 @@ go build -o bin/kea ./cmd/kea
 | `perp_risk` | Pending orders and one local position threshold |
 | `perp_latency` | Six aligned timestamps for a single event |
 
+## Open the task console
+
+After building, double-click [Kea.command](Kea.command) on macOS or run the following commands. Skip initialization if the launcher has already created the private directory.
+
+```sh
+./bin/kea init -dir var-ui -workflow-examples
+./bin/kea serve -dir var-ui -workers 2
+```
+
+Open the [local console](http://127.0.0.1:8090/) and select `var-ui/owner.token`. Pick a workflow, inspect a node's evidence and download the verified report after it finishes. Keep the token file private. The [desktop guide](docs/desktop.md) explains how the launcher handles restarts and port conflicts.
+
+![Kea workflow console](docs/assets/console.png)
+
+- [Workflows](docs/workflows.md) support dependencies, parallel checks, pause, resume, cancellation and independent approval. Run `./bin/kea workflow -example gap` offline to see four blocked checks and one independent latency check.
+- [Chrome](docs/browser.md) opens a dedicated window with a green **Kea 排查** tab group. Install the unpacked extension and explicitly authorize a single document in the active Chrome profile. Each action requires confirmation.
+- [Skill discovery](docs/skills.md) runs locally. Use `./bin/kea skills -show browser` to inspect one manifest. The planner gets only the selected role and allowed actions with bounded context.
+- [External reviews](docs/executors.md) are off by default. An operator can authorize one pinned Go file for one trusted CLI. This can send source to a provider and incur charges. Offline container checks run separately.
+- [Triggers](docs/triggers.md) accept a single authenticated event ID or scheduled UTC timestamp for an operator-defined workflow. Scheduling remains external.
+
 ## Read-only perpetuals investigations
 
 ```sh
@@ -52,7 +71,9 @@ go build -o bin/kea ./cmd/kea
 
 The first example finds a missing funding entry of 0.41 USDC. The second uses a separate corrected fixture. The scanner verifies frame order and shape only. None of these commands require a model, network access or signing keys. Use `-codes` for fixed diagnostic codes or `-json` for private local evidence. See the [export contract](docs/perp.md) and [Codex skill](.agents/skills/kea-perp-check/SKILL.md) in Chinese. The current suite includes 46 labeled cases.
 
-## Run the durable service
+## Test the single-task API
+
+Stop any demo already bound to port 8090 before starting this separate example.
 
 ```sh
 ./bin/kea init -dir var
@@ -64,7 +85,7 @@ Initialize once. Keep `var` private. It contains credentials and a local SQLite 
 - [Engine](agent/engine.go) advances one verified step per call. [Registry](agent/registry.go) replays a checkpoint without contacting external tools.
 - [Scheduler](internal/control/schedule.go) limits pending work, allocates tenant turns and reserves budget. [Workers](internal/control/worker.go) fence stale completions using versions, attempts and expiring leases.
 - [Gateways](docs/gateways.md) support optional structured chat planning, a read-only MCP contract, a Redis node and a dedicated text echo service. Operators choose the endpoints.
-- [Validation](docs/validation.md) covers two deterministic routes, a local model, tenant isolation, process crashes, concurrent votes and bounded HTTP bursts. Run `make verify` with Make, Python 3.10+ and a race-capable Go toolchain. Real Redis and load tests are opt-in.
+- [Validation](docs/validation.md) covers two deterministic routes, a local model, tenant isolation, process crashes, concurrent votes and bounded HTTP bursts. Run `make verify` with Make, Python 3.10+ and a race-capable Go toolchain. Tests with Redis, the Chrome extension, Docker, a local language model and load generation are opt-in.
 
 ## Scope
 

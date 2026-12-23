@@ -6,19 +6,49 @@
 
 Kea 是一个模块化的 Go Agent 服务。你可以嵌入执行循环，也可以启动 HTTP 服务，跨进程重启继续任务、查看每次工具调用的证据、把高风险动作交给人确认。名字来自新西兰的高山鹦鹉 Kea。
 
-[English](README.en.md) · [从零运行](docs/walkthrough.md) · [架构](docs/architecture.md) · [七阶段路线](docs/roadmap.md) · [验收报告](docs/validation.md) · [贡献指南](CONTRIBUTING.md)
+[English](README.en.md) · [从零运行](docs/walkthrough.md) · [架构](docs/architecture.md) · [建设路线](docs/roadmap.md) · [验收报告](docs/validation.md) · [贡献指南](CONTRIBUTING.md)
 
-## 先查一笔差额
+## 启动控制台
 
-需要 [Go 1.27.5](https://go.dev/dl/)。首次构建下载依赖。下列演示只使用内置样例，无需 API 密钥、数据库服务或 Docker。
+[Go 1.27.5](https://go.dev/dl/) 将运行时、界面和本地示例编译到一个可执行文件中。第一次构建下载依赖。下列示例无需模型密钥、数据库服务或 Docker。
 
 ```sh
 git clone https://github.com/kobe148/kea-agent.git
 cd kea-agent
-go run ./cmd/kea demo
+go build -trimpath -o bin/kea ./cmd/kea
 ```
 
-一笔订单的页面显示 **400 美分**。Kea 读取同一天的 API 汇总和页面采样，发现不一致后才查底账。API 和底账都返回 **200 美分**。终端逐行输出规划、工具调用和核验事件，最后一行是决策。
+**macOS** 可以直接双击 [Kea.command](Kea.command)，首次启动自动创建私有的 `var-ui` 目录。也可在终端用下列命令启动，已有目录时跳过第一行。
+
+```sh
+./bin/kea init -dir var-ui -workflow-examples
+./bin/kea serve -dir var-ui -workers 2
+```
+
+打开 [本机控制台](http://127.0.0.1:8090/)，选择 `var-ui/owner.token`。提交「水位缺口排查」，点开数据质量节点查看缺失的区块，再点账本核对节点确认它为什么没有执行。等终态后下载报告。
+
+![Kea 控制台中的依赖关系、证据与运行轨迹](docs/assets/console.png)
+
+| 想做的事 | 实战入口 |
+| --- | --- |
+| 追一条跨多个检查的差异，暂停、重启并回放 | [工作流、依赖和审批](docs/workflows.md) |
+| 用登录中的 Chrome 排查页面性能和布局 | [独立窗口、绿色「Kea 排查」标签组与逐页授权](docs/browser.md) |
+| 搜索技能和核对实际 Token 开销 | [本地索引与 1,000 个技能的对照实验](docs/skills.md) |
+| 从 Git 提取只读快照，或交给指定编程代理复核 | [工作目录、外部 CLI 与离线容器](docs/executors.md) |
+| 让现有 CI 或调度器投递已审核的任务 | [事件、时间窗口和重复投递](docs/triggers.md) |
+| 在命令行、日常控制台和桌面应用之间选择 | [桌面使用指南与选型](docs/desktop.md) |
+
+## 在命令行查一笔差额
+
+不启动服务也能在仓库根目录运行。`workflow` 使用临时队列，退出后自动清理。
+
+```sh
+./bin/kea demo
+./bin/kea workflow -example gap
+./bin/kea skills -query "页面 DOM" -limit 3
+```
+
+第一条命令演示订单对账。页面显示 **400 美分**。Kea 读取同一天的 API 汇总和页面采样，发现不一致后才查底账。API 和底账都返回 **200 美分**。终端逐行输出规划、工具调用和核验事件，最后一行是决策。
 
 ```json
 {"status":"done","reason":"page_api_gap","answer":"页面与接口不一致，接口与底账一致。仍需核对页面缓存和聚合过程。"}
@@ -29,13 +59,12 @@ go run ./cmd/kea demo
 ## 换个场景
 
 ```sh
-go build -o bin/kea ./cmd/kea
 ./bin/kea demo -list
 ./bin/kea demo incident
 ./bin/kea demo knowledge
 ```
 
-`demo -list` 输出每个示例的完整业务输入。将下表的技能名传给 `./bin/kea demo` 即可逐个执行。所有演示均不读取工作目录内的业务配置。
+`demo -list` 输出以下 14 个本地示例的完整业务输入。另有 `browser` 和 `agent_review` 两项能力，需要单独授权。将下表的技能名传给 `./bin/kea demo` 即可逐个执行。所有演示均不读取工作目录内的业务配置。
 
 | 技能 | 本地案例 | 怎样验证结果 |
 | --- | --- | --- |
@@ -64,7 +93,9 @@ go build -o bin/kea ./cmd/kea
 
 [实战指南](docs/perp.md) 从缺失的资金费讲到自建节点文件、私有导出和历史回放。六项检查由 Go 代码完成，不调用模型。接入 [Codex 技能](.agents/skills/kea-perp-check/SKILL.md) 时，可用 `-codes` 仅输出诊断码和状态。仓库中的输入均为合成案例。
 
-## 进入服务模式
+## 用 HTTP 调试单任务
+
+以下是另一条独立教程。先停止 8090 端口上的演练服务，或选择其他端口并同步修改请求地址。
 
 ```sh
 ./bin/kea init -dir var
@@ -87,9 +118,9 @@ go build -o bin/kea ./cmd/kea
 make verify
 ```
 
-需要 Make、Python 3.10+ 和支持竞态检测的工具链。该命令覆盖格式、模块、vet、竞态、两种规划顺序下的 46 条回归、八个通用 HTTP 场景、永续账本换版、多租户隔离和三类进程中断。真实 Redis 建群、本地模型和突发负载单独运行，见 [验收报告](docs/validation.md)。
+需要 Make、Python 3.10+ 和支持竞态检测的工具链。该命令覆盖格式、模块、vet、竞态、两种规划顺序各 46 条回归，以及八个独立进程测试脚本。Chrome 扩展、真实 Redis 建群、受限容器、本地模型和突发负载单独验证，见 [验收报告](docs/validation.md)。
 
-**当前适合单机开发和受控试点。** 默认使用规则选路。配置模型后，只有多种合法动作可选时才向模型提问。审批只会生成本地排查工单。沙箱只执行内置 Wasm 比较函数。企业身份、真实数据口径、多机高可用、任意代码隔离及线上容量仍需按 [试点清单](docs/roadmap.md) 验证。
+**当前适合单机开发和受控试点。** 默认使用规则选路。配置模型后，只有多种合法动作可选时才向模型提问。审批只生成本地排查工单。内置 Wasm 只运行固定函数。可选容器只运行离线工作流。外部 CLI 属于可信宿主进程，显式启用后可能产生费用。企业身份、真实数据口径、多机高可用、任意代码隔离及线上容量仍需按 [试点清单](docs/roadmap.md) 验证。
 
 ## 许可证与图标
 
