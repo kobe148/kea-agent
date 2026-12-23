@@ -10,16 +10,16 @@
     "market": "ETH",
     "asset": "USDC",
     "from_height": 100,
-    "height": 102,
+    "height": 105,
     "window": "2026-06-01T12:00:00Z",
-    "mark_version": "m-102",
+    "mark_version": "m-105",
     "rules_version": "eth-lot-v1"
   },
   "coverage": {
-    "head": 103,
-    "fills_through": 102,
-    "cash_through": 102,
-    "projection_through": 102,
+    "head": 106,
+    "fills_through": 105,
+    "cash_through": 105,
+    "projection_through": 105,
     "proof": "continuous",
     "captured_at": "2026-06-01T12:00:02Z",
     "max_age_ms": 3000
@@ -36,19 +36,19 @@
       "market": "ETH",
       "asset": "USDC",
       "from_height": 100,
-      "height": 102,
+      "height": 105,
       "window": "2026-06-01T12:00:00Z",
-      "mark_version": "m-102",
+      "mark_version": "m-105",
       "rules_version": "eth-lot-v1"
     },
     "rows": [
       {"id": "F1", "height": 101, "index": 1, "kind": "fill", "amount": "0", "lots": 1},
       {"id": "F1.fee", "height": 101, "index": 2, "kind": "fee", "amount": "-1"},
-      {"id": "F2", "height": 101, "index": 3, "kind": "fill", "amount": "0", "lots": 1},
-      {"id": "F2.fee", "height": 101, "index": 4, "kind": "fee", "amount": "-1"},
-      {"id": "U1", "height": 101, "index": 5, "kind": "funding", "amount": "-0.41"},
-      {"id": "F3", "height": 102, "index": 1, "kind": "fill", "amount": "100", "lots": -1},
-      {"id": "F3.fee", "height": 102, "index": 2, "kind": "fee", "amount": "-1.05"}
+      {"id": "F2", "height": 102, "index": 1, "kind": "fill", "amount": "0", "lots": 1},
+      {"id": "F2.fee", "height": 102, "index": 2, "kind": "fee", "amount": "-1"},
+      {"id": "U1", "height": 103, "index": 1, "kind": "funding", "amount": "-0.41"},
+      {"id": "F3", "height": 104, "index": 1, "kind": "fill", "amount": "100", "lots": -1},
+      {"id": "F3.fee", "height": 104, "index": 2, "kind": "fee", "amount": "-1.05"}
     ]
   },
   "book": {
@@ -63,18 +63,18 @@
       "market": "ETH",
       "asset": "USDC",
       "from_height": 100,
-      "height": 102,
+      "height": 105,
       "window": "2026-06-01T12:00:00Z",
-      "mark_version": "m-102",
+      "mark_version": "m-105",
       "rules_version": "eth-lot-v1"
     },
     "rows": [
       {"id": "F1", "height": 101, "index": 1, "kind": "fill", "amount": "0", "lots": 1},
       {"id": "F1.fee", "height": 101, "index": 2, "kind": "fee", "amount": "-1"},
-      {"id": "F2", "height": 101, "index": 3, "kind": "fill", "amount": "0", "lots": 1},
-      {"id": "F2.fee", "height": 101, "index": 4, "kind": "fee", "amount": "-1"},
-      {"id": "F3", "height": 102, "index": 1, "kind": "fill", "amount": "100", "lots": -1},
-      {"id": "F3.fee", "height": 102, "index": 2, "kind": "fee", "amount": "-1.05"}
+      {"id": "F2", "height": 102, "index": 1, "kind": "fill", "amount": "0", "lots": 1},
+      {"id": "F2.fee", "height": 102, "index": 2, "kind": "fee", "amount": "-1"},
+      {"id": "F3", "height": 104, "index": 1, "kind": "fill", "amount": "100", "lots": -1},
+      {"id": "F3.fee", "height": 104, "index": 2, "kind": "fee", "amount": "-1.05"}
     ]
   },
   "state": {
@@ -89,9 +89,9 @@
       "market": "ETH",
       "asset": "USDC",
       "from_height": 100,
-      "height": 102,
+      "height": 105,
       "window": "2026-06-01T12:00:00Z",
-      "mark_version": "m-102",
+      "mark_version": "m-105",
       "rules_version": "eth-lot-v1"
     },
     "open": {
@@ -118,9 +118,9 @@
       "market": "ETH",
       "asset": "USDC",
       "from_height": 100,
-      "height": 102,
+      "height": 105,
       "window": "2026-06-01T12:00:00Z",
-      "mark_version": "m-102",
+      "mark_version": "m-105",
       "rules_version": "eth-lot-v1"
     },
     "storage": {
@@ -137,7 +137,7 @@
     }
   },
   "timing": {
-    "trace": "event-101",
+    "trace": "event-103",
     "aligned": true,
     "offsets_ms": [
       0,

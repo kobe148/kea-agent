@@ -487,7 +487,7 @@
       "perp_reconcile_cut/perp_reconcile_state/perp_reconcile_ledger"
     ],
     "check": {
-      "perp_reconcile_ledger.first_height": "101",
+      "perp_reconcile_ledger.first_height": "103",
       "perp_reconcile_ledger.id": "U1",
       "perp_reconcile_ledger.kind": "funding",
       "perp_reconcile_ledger.net_usdc": "296.54",
@@ -559,7 +559,7 @@
       "perp_position_cut"
     ],
     "check": {
-      "perp_position_cut.mark_version": "m-102"
+      "perp_position_cut.mark_version": "m-105"
     }
   },
   {
@@ -575,8 +575,8 @@
       "perp_quality_cut"
     ],
     "check": {
-      "perp_quality_cut.cash_through": "100",
-      "perp_quality_cut.projection_through": "102"
+      "perp_quality_cut.cash_through": "103",
+      "perp_quality_cut.projection_through": "105"
     }
   },
   {
@@ -609,8 +609,8 @@
       "perp_quality_cut"
     ],
     "check": {
-      "perp_quality_cut.height": "102",
-      "perp_quality_cut.head": "103",
+      "perp_quality_cut.height": "105",
+      "perp_quality_cut.head": "106",
       "perp_quality_cut.age_ms": "2000"
     }
   },

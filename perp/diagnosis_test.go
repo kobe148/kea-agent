@@ -49,7 +49,7 @@ func TestExampleReceipts(t *testing.T) {
 		t.Fatal(err, len(cases))
 	}
 	c := cases[0].Reports["perp_reconcile"][2]
-	if c.Code != "missing_entry" || c.Values["id"] != "U1" || c.Values["net_usdc"] != "296.54" ||
+	if c.Code != "missing_entry" || c.Values["id"] != "U1" || c.Values["first_height"] != "103" || c.Values["net_usdc"] != "296.54" ||
 		c.Values["book_candidate_usdc"] != "296.95" || c.Values["cash_residual"] != "-0.41" || !c.Review {
 		t.Fatal(c)
 	}

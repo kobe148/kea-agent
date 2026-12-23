@@ -35,7 +35,7 @@ func Examples() ([]Case, error) {
 		}
 		switch ref {
 		case "gap":
-			p.Coverage.Cash = 100
+			p.Coverage.Cash = 103
 		case "pending":
 			p.Risk.Pending = new(int64(1))
 		case "omitted":
