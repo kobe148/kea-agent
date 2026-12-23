@@ -4,7 +4,7 @@ PYTHON ?= python3
 export GOMAXPROCS ?= 4
 PARALLEL ?= 4
 
-.PHONY: build test check eval e2e verify redis load sandbox
+.PHONY: build test check eval e2e verify redis load sandbox chrome
 
 build:
 	$(GO) build -p $(PARALLEL) -trimpath -o bin/kea ./cmd/kea
@@ -13,7 +13,7 @@ test:
 	$(GO) test -p $(PARALLEL) -count=1 ./...
 
 check:
-	@files="$$(gofmt -l agent adapters cmd gateway internal perp sandbox skills)"; \
+	@files="$$(gofmt -l agent adapters cmd docs/assets gateway internal perp sandbox skills)"; \
 		if [ -n "$$files" ]; then printf 'Run gofmt on\n%s\n' "$$files"; exit 1; fi
 	$(GO) mod verify
 	$(GO) vet -p $(PARALLEL) ./...
@@ -33,6 +33,10 @@ e2e: build
 	$(PYTHON) -B scripts/executors.py ./bin/kea
 
 verify: check eval e2e
+
+# Optional browser smoke. See docs/browser.md for the isolated dev dependency.
+chrome: build
+	node scripts/chrome.cjs
 
 # Opt in separately to a disposable container or finite localhost load.
 sandbox:
