@@ -1,6 +1,7 @@
 /bin/
 /var/
 /var-example/
+/var-ui/
 __pycache__/
 *.pyc
 .env
