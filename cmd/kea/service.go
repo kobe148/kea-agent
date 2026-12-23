@@ -118,6 +118,12 @@ func loadAccess(dir string, a *control.Access) error {
 // one-step troubleshooting command. The server binds to loopback only.
 func service(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	var confirmed bool
+	var lostRun string
+	if args[0] == "confirm-exit" {
+		flags.StringVar(&lostRun, "run", "", "run ID of one lost agent")
+		flags.BoolVar(&confirmed, "verified-stopped", false, "operator verified the process group stopped and checked its workspace")
+	}
 	var workflowExamples bool
 	if args[0] == "init" {
 		flags.BoolVar(&workflowExamples, "workflow-examples", false, "grant all six checks on three synthetic investigations")
@@ -155,6 +161,12 @@ func service(ctx context.Context, args []string) error {
 		return err
 	}
 	defer s.Close()
+	if args[0] == "confirm-exit" {
+		if !confirmed || lostRun == "" {
+			return agent.ErrInput
+		}
+		return s.ConfirmExit(ctx, lostRun)
+	}
 	if args[0] == "step" {
 		ok, err := s.WorkOne(ctx)
 		if err != nil {

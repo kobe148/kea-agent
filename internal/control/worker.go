@@ -73,7 +73,7 @@ func (s *Service) claim(ctx context.Context) (Run, bool, error) {
 		lease := s.lease
 		if delegated(r.Task) {
 			lease = executor.MaxDuration + 5*time.Second
-			_, err = tx.ExecContext(ctx, `INSERT INTO processes(run_id,attempt,provider,state,workspace,updated_ms) VALUES(?,?,?,'reserved','none',?)`, id, r.Attempts, executor.Kind(r.Task.Snapshot), now.UnixMilli())
+			_, err = tx.ExecContext(ctx, `UPDATE processes SET attempt=?,state='reserved',updated_ms=? WHERE run_id=? AND attempt=0`, r.Attempts, now.UnixMilli(), id)
 			if err != nil {
 				return err
 			}
@@ -200,6 +200,11 @@ func (s *Service) WorkOne(ctx context.Context) (bool, error) {
 	tr, cause := e.Advance(stepCtx, r.Task, func(ctx context.Context, v agent.Event) error {
 		return s.progress(ctx, r, &v)
 	})
+	if delegated(r.Task) && cause != nil {
+		if err := s.releaseUnused(ctx, r); err != nil {
+			return true, err
+		}
+	}
 	if ctx.Err() != nil {
 		return true, ctx.Err()
 	}

@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS processes(
  provider TEXT NOT NULL, state TEXT NOT NULL, workspace TEXT NOT NULL,
  updated_ms INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS processes_busy ON processes(state,run_id)
+ WHERE state IN ('reserved','launching','running');
 `
 
 // Process describes the last observed OS lifecycle, independent of the
@@ -39,10 +41,6 @@ func (s *Service) loadProcess(ctx context.Context, tx *sql.Tx, r *Run) error {
 	if kind == "" || r.Attempts > 1 {
 		return ErrCorrupt
 	}
-	r.Process = &Process{Provider: kind, State: "not_started", Workspace: "none"}
-	if r.Attempts == 0 {
-		return nil
-	}
 	var p Process
 	err := tx.QueryRowContext(ctx, `SELECT provider,state,workspace,updated_ms FROM processes WHERE run_id=? AND attempt=?`,
 		r.Task.ID, r.Attempts).Scan(&p.Provider, &p.State, &p.Workspace, &p.Updated)
@@ -52,14 +50,52 @@ func (s *Service) loadProcess(ctx context.Context, tx *sql.Tx, r *Run) error {
 	if err != nil {
 		return err
 	}
+	if r.Attempts == 0 && (p.State != "not_started" || p.Workspace != "none") {
+		return ErrCorrupt
+	}
 	if p.Provider != kind || len(r.Task.Steps) > 0 && (p.State != "exited" || p.Workspace != "released") {
 		return ErrCorrupt
 	}
-	if r.leaseUntil <= s.now().UnixMilli() && p.State != "exited" && p.State != "not_started" {
+	if r.leaseUntil <= s.now().UnixMilli() && p.State != "exited" && p.State != "not_started" && p.State != "operator_confirmed" {
 		p.State = "unknown"
 	}
 	r.Process = &p
 	return nil
+}
+
+// queueProcess reserves no capacity yet. The pending marker lets the
+// scheduler skip busy external lanes without blocking ordinary Go tasks.
+func (s *Service) queueProcess(ctx context.Context, tx *sql.Tx, r *Run) error {
+	if !delegated(r.Task) {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO processes(run_id,attempt,provider,state,workspace,updated_ms)
+      VALUES(?,0,?,'not_started','none',?)`, r.Task.ID, executor.Kind(r.Task.Snapshot), r.Created)
+	if err != nil {
+		return err
+	}
+	return s.loadProcess(ctx, tx, r)
+}
+
+// ConfirmExit is restricted to a local operator with filesystem access. It
+// records an independent observation of a lost process. No result, proof,
+// ticket or workspace is modified and no work is retried by this command.
+func (s *Service) ConfirmExit(ctx context.Context, id string) error {
+	return s.inTx(ctx, func(tx *sql.Tx, _ directory) error {
+		r, err := s.load(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if r.Process == nil || r.Process.State != "unknown" || (r.Next.Status != agent.Cancelled && r.Next.Status != agent.Review) {
+			return ErrConflict
+		}
+		if _, err := readTrace(ctx, tx, r); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE processes SET state='operator_confirmed',workspace='manual_check',updated_ms=?
+           WHERE run_id=? AND attempt=?`, s.now().UnixMilli(), id, r.Attempts)
+		return err
+	})
 }
 
 // observe records observations against the original dispatch. Starting a
@@ -101,6 +137,19 @@ func (s *Service) observe(ctx context.Context, r Run, event string) error {
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE processes SET state=?,workspace=?,updated_ms=? WHERE run_id=? AND attempt=?`,
 			state, dir, s.now().UnixMilli(), r.Task.ID, r.Attempts)
+		return err
+	})
+}
+
+// releaseUnused runs only after this worker has left Advance. If it never
+// even requested a workspace, there could not have been an external launch.
+// Never infer this after a crash. A dead worker cannot make this assertion.
+func (s *Service) releaseUnused(ctx context.Context, r Run) error {
+	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	return s.inTx(bounded, func(tx *sql.Tx, _ directory) error {
+		_, err := tx.ExecContext(bounded, `UPDATE processes SET state='not_started',updated_ms=?
+            WHERE run_id=? AND attempt=? AND state='reserved' AND workspace='none'`, s.now().UnixMilli(), r.Task.ID, r.Attempts)
 		return err
 	})
 }

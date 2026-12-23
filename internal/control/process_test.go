@@ -3,6 +3,7 @@
 package control
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -32,11 +33,11 @@ func reviewLabFor(t *testing.T, script string) (*lab, string, agent.Input) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := skills.Catalog(nil, b)
+	reg, err := skills.Catalog(nil, b, skills.Reconcile(skills.SampleAmounts))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return withRegistry(t, reg, []Resource{{executor.Skill, "sample"}, {executor.Skill, "unconfigured"}}), root, agent.Input{Skill: executor.Skill, Ref: "sample"}
+	return withRegistry(t, reg, []Resource{{executor.Skill, "sample"}, {executor.Skill, "unconfigured"}, {"reconcile", "order-42"}}), root, agent.Input{Skill: executor.Skill, Ref: "sample"}
 }
 
 func TestDelegatedReviewCanReplayWhenDisabled(t *testing.T) {
@@ -120,6 +121,59 @@ func TestCrashedDispatchIsNeverResent(t *testing.T) {
 	later := l.get(t, r.Task.ID)
 	if later.Process.State != "exited" || later.Next.Reason != after.Next.Reason || later.Version != after.Version {
 		t.Fatal(later)
+	}
+}
+
+func TestEarlyDenialReleasesUnusedReservation(t *testing.T) {
+	l, _, in := reviewLabFor(t, "exit 2")
+	l.s.engine.Gate = func(context.Context, agent.Query) error { return agent.ErrDenied }
+	first := l.submit(t, "first", in)
+	l.submit(t, "second", in)
+	if l.drain(t) != 2 {
+		t.Fatal("leaked reservation")
+	}
+	got := l.get(t, first.Task.ID)
+	if got.Process.State != "not_started" || got.Next.Reason != "access_denied" {
+		t.Fatal(got)
+	}
+}
+
+func TestUnknownExternalHoldsSlotButDoesNotBlockNative(t *testing.T) {
+	l, _, in := reviewLabFor(t, `echo '{"verdict":"clear","finding":"none"}'`)
+	ctx := t.Context()
+	first := l.submit(t, "first", in)
+	held, ok, err := l.s.claim(ctx)
+	if err != nil || !ok {
+		t.Fatal(err)
+	}
+	if err = l.s.ConfirmExit(ctx, first.Task.ID); !errors.Is(err, ErrConflict) {
+		t.Fatal("allowed live confirmation", err)
+	}
+	if _, err = l.s.Cancel(ctx, l.p, first.Task.ID, first.Version); err != nil {
+		t.Fatal(err)
+	}
+	second := l.submit(t, "second", in)
+	native := l.submit(t, "native", full())
+	if got := l.drain(t); got != 3 {
+		t.Fatal("busy provider consumed native capacity", got)
+	}
+	if l.get(t, native.Task.ID).Next.Status != agent.Done || l.get(t, second.Task.ID).Attempts != 0 {
+		t.Fatal("slot bypass")
+	}
+	if err = l.s.ConfirmExit(ctx, first.Task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err = l.s.ConfirmExit(ctx, first.Task.ID); !errors.Is(err, ErrConflict) {
+		t.Fatal(err)
+	}
+	if err = l.s.observe(ctx, held, "launching"); !errors.Is(err, ErrLease) {
+		t.Fatal("late worker", err)
+	}
+	if got := l.drain(t); got != 1 || l.get(t, second.Task.ID).Next.Status != agent.Done {
+		t.Fatal("slot not released", got)
+	}
+	if got := l.get(t, first.Task.ID); got.Process.State != "operator_confirmed" || got.Next.Status != agent.Cancelled {
+		t.Fatal(got)
 	}
 }
 

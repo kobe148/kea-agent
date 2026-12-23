@@ -1,4 +1,6 @@
 {
+  "processes": 2,
+  "tenant_processes": 1,
   "pending": 1024,
   "tenant_pending": 128,
   "active": 16,

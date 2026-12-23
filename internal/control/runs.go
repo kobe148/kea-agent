@@ -83,6 +83,9 @@ func (s *Service) insertRun(ctx context.Context, tx *sql.Tx, task agent.Task, ke
 	if err != nil {
 		return Run{}, err
 	}
+	if err := s.queueProcess(ctx, tx, &r); err != nil {
+		return Run{}, err
+	}
 	if in := task.Input; in.Thread != "" {
 		_, err = tx.ExecContext(ctx, `INSERT INTO turns(run_id,tenant,actor,skill,ref,thread) VALUES(?,?,?,?,?,?)`, task.ID, task.Owner.Tenant, task.Owner.Actor, in.Skill, in.Ref, in.Thread)
 		if err != nil {

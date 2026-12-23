@@ -33,11 +33,11 @@ func run(ctx context.Context, args []string) error {
 			return investigate(ctx, args[1:], os.Stdin, os.Stdout)
 		case "eval":
 			return evaluate(ctx, args[1:])
-		case "init", "serve", "step":
+		case "init", "serve", "step", "confirm-exit":
 			return service(ctx, args)
 		}
 	}
-	return fmt.Errorf("usage: kea demo [-list | skill] | perp [-h] | workflow [-h] | init | serve | step | eval")
+	return fmt.Errorf("usage: kea demo [-list | skill] | perp [-h] | workflow [-h] | init | serve | step | confirm-exit | eval")
 }
 
 func printJSON(v any) error {
