@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"slices"
+	"time"
 	"uuid"
 
 	"github.com/kobe148/kea-agent/agent"
@@ -38,10 +39,11 @@ type binding struct {
 }
 
 type manifest struct {
-	ID    string      `json:"id"`
-	Owner agent.Owner `json:"owner"`
-	Hash  string      `json:"hash"`
-	Tasks []binding   `json:"tasks"`
+	Origin *Origin     `json:"origin,omitzero"`
+	ID     string      `json:"id"`
+	Owner  agent.Owner `json:"owner"`
+	Hash   string      `json:"hash"`
+	Tasks  []binding   `json:"tasks"`
 	// The control revision changes only on owner commands. A worker updating
 	// an unrelated step cannot invalidate a user's pause or cancel request.
 	mode     string
@@ -121,10 +123,10 @@ func (s *Service) SubmitWorkflow(ctx context.Context, p Principal, key string, s
 	if !identifier.MatchString(key) {
 		return Workflow{}, false, agent.ErrInput
 	}
-	return s.submitGraph(ctx, p, key, spec)
+	return s.submitGraph(ctx, p, key, spec, nil, time.Time{})
 }
 
-func (s *Service) submitGraph(ctx context.Context, p Principal, key string, spec orchestration.Spec) (Workflow, bool, error) {
+func (s *Service) submitGraph(ctx context.Context, p Principal, key string, spec orchestration.Spec, source *Origin, expires time.Time) (Workflow, bool, error) {
 	tasks, err := spec.Order()
 	if err != nil {
 		return Workflow{}, false, err
@@ -134,6 +136,15 @@ func (s *Service) submitGraph(ctx context.Context, p Principal, key string, spec
 		return Workflow{}, false, agent.ErrInput
 	}
 	hash := digest(raw)
+	if source != nil {
+		// A changed trigger configuration cannot silently reinterpret the same
+		// event. Keep the original idempotency hash for direct submissions.
+		origin, err := encode(source)
+		if err != nil {
+			return Workflow{}, false, agent.ErrInput
+		}
+		hash = digest(append(origin, raw...))
+	}
 	var result Workflow
 	created := false
 	err = s.inTx(ctx, func(tx *sql.Tx, d directory) error {
@@ -154,7 +165,12 @@ func (s *Service) submitGraph(ctx context.Context, p Principal, key string, spec
 				return ErrConflict
 			}
 		case errors.Is(err, sql.ErrNoRows):
-			id, err = s.createGraph(ctx, tx, p.owner, key, hash, tasks)
+			// A late retry may read its prior result but cannot backfill a
+			// missed interval. Recheck after waiting for the database lock.
+			if !expires.IsZero() && !s.now().Before(expires) {
+				return ErrConflict
+			}
+			id, err = s.createGraph(ctx, tx, p.owner, key, hash, tasks, source)
 			if err != nil {
 				return err
 			}
@@ -171,11 +187,11 @@ func (s *Service) submitGraph(ctx context.Context, p Principal, key string, spec
 	return result, created, nil
 }
 
-func (s *Service) createGraph(ctx context.Context, tx *sql.Tx, o agent.Owner, key, hash string, tasks []orchestration.Task) (string, error) {
+func (s *Service) createGraph(ctx context.Context, tx *sql.Tx, o agent.Owner, key, hash string, tasks []orchestration.Task, source *Origin) (string, error) {
 	if err := s.admitN(ctx, tx, o.Tenant, len(tasks)); err != nil {
 		return "", err
 	}
-	m := manifest{ID: uuid.NewV4().String(), Owner: o, Hash: hash}
+	m := manifest{ID: uuid.NewV4().String(), Owner: o, Hash: hash, Origin: source}
 	for _, t := range tasks {
 		task, err := s.prepare(ctx, tx, o, t.Input)
 		if err != nil {

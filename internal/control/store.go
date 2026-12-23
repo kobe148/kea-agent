@@ -35,6 +35,7 @@ type Service struct {
 	lease    time.Duration
 	lifetime time.Duration
 	limits   Limits
+	triggers map[triggerKey]Trigger
 }
 
 const schema = `
@@ -71,11 +72,15 @@ func Open(ctx context.Context, path string, a *Access, e agent.Engine) (*Service
 }
 
 // OpenWithLimits applies the supplied admission and budget policy at startup.
-func OpenWithLimits(ctx context.Context, path string, a *Access, e agent.Engine, limits Limits) (*Service, error) {
+func OpenWithLimits(ctx context.Context, path string, a *Access, e agent.Engine, limits Limits, rules ...Trigger) (*Service, error) {
 	if a == nil || e.Registry == nil || path == "" || !limits.valid() {
 		return nil, agent.ErrPolicy
 	}
-	path, err := filepath.Abs(path)
+	triggers, err := compileTriggers(e.Registry, rules)
+	if err != nil {
+		return nil, err
+	}
+	path, err = filepath.Abs(path)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +111,7 @@ func OpenWithLimits(ctx context.Context, path string, a *Access, e agent.Engine,
 	if e.Timeout <= 0 {
 		e.Timeout = 5 * time.Second
 	}
-	return &Service{limits: limits, db: db, access: a, engine: e, now: time.Now, lease: e.Timeout + 5*time.Second, lifetime: 30 * time.Minute}, nil
+	return &Service{triggers: triggers, limits: limits, db: db, access: a, engine: e, now: time.Now, lease: e.Timeout + 5*time.Second, lifetime: 30 * time.Minute}, nil
 }
 
 func (s *Service) Close() error { return s.db.Close() }

@@ -19,7 +19,7 @@ func initialize(ctx context.Context, db *sql.DB) error {
 	if err = tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 4 {
+	if version > 5 {
 		return ErrCorrupt
 	}
 	if _, err = tx.ExecContext(ctx, schema+capacitySchema+approvalSchema+workflowSchema+processSchema+browserSchema); err != nil {
@@ -30,9 +30,10 @@ func initialize(ctx context.Context, db *sql.DB) error {
 			return err
 		}
 	}
-	// Older binaries must never dispatch a paused workflow.
-	if version < 4 {
-		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=4"); err != nil {
+	// Older binaries reject unknown manifest fields and must not quarantine
+	// a workflow carrying provenance they cannot decode.
+	if version < 5 {
+		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=5"); err != nil {
 			return err
 		}
 	}

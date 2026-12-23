@@ -43,14 +43,15 @@ type Node struct {
 }
 
 type Workflow struct {
-	ID       string `json:"id"`
-	Revision int64  `json:"revision"`
-	Status   string `json:"status"`
-	Created  int64  `json:"created_ms"`
-	Deadline int64  `json:"deadline_ms"`
-	InFlight int    `json:"in_flight"`
-	Units    int64  `json:"reserved_units"`
-	Tasks    []Node `json:"tasks"`
+	Origin   *Origin `json:"origin,omitzero"`
+	ID       string  `json:"id"`
+	Revision int64   `json:"revision"`
+	Status   string  `json:"status"`
+	Created  int64   `json:"created_ms"`
+	Deadline int64   `json:"deadline_ms"`
+	InFlight int     `json:"in_flight"`
+	Units    int64   `json:"reserved_units"`
+	Tasks    []Node  `json:"tasks"`
 }
 
 func (w Workflow) terminal() bool {
@@ -83,7 +84,7 @@ func (s *Service) workflow(ctx context.Context, tx *sql.Tx, d directory, p Princ
 	if !m.permits(d) {
 		return Workflow{}, ErrNotFound
 	}
-	w := Workflow{ID: id, Revision: m.revision, Created: m.created}
+	w := Workflow{ID: id, Revision: m.revision, Created: m.created, Origin: m.Origin}
 	messages := make(map[string]Message)
 	states := make(map[string]agent.Status)
 	now := s.now().UnixMilli()
