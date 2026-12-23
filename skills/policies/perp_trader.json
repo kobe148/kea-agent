@@ -1,4 +1,5 @@
 {
+  "title": "永续合约交易收益归因",
   "name": "perp_trader",
   "edition": "1",
   "description": "Attribute one interval excluding external transfers and opening unrealized PnL.",

@@ -15,6 +15,7 @@ var policies embed.FS
 // Manifest is a local, versioned capability declaration. It binds compiled
 // functions to roles. It cannot introduce a new executable or network target.
 type Manifest struct {
+	Title       string              `json:"title,omitempty"`
 	Name        string              `json:"name"`
 	Edition     string              `json:"edition"`
 	Description string              `json:"description"`

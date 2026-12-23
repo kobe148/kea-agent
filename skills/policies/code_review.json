@@ -1,4 +1,5 @@
 {
+  "title": "Go 静态代码审查",
   "name":"code_review",
   "edition":"1",
   "description":"Inspect one Go AST for loop-scoped defer calls without execution.",

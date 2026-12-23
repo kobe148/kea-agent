@@ -1,4 +1,5 @@
 {
+  "title": "持续交付与 Go 测试报告核验",
   "name":"delivery",
   "edition":"1",
   "description":"Identify failures, incomplete reports and skipped required Go tests.",

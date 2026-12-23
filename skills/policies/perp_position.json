@@ -1,4 +1,5 @@
 {
+  "title": "永续合约仓位核验",
   "name": "perp_position",
   "edition": "1",
   "description": "Replay signed lot changes only after matching the ledger.",

@@ -1,4 +1,5 @@
 {
+  "title": "Codex 或 Claude Code 审查 Go 源码",
   "name": "agent_review",
   "edition": "1",
   "description": "Collect one advisory verdict on an operator-approved source snapshot.",

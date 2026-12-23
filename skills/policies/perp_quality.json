@@ -1,4 +1,5 @@
 {
+  "title": "永续合约数据质量与水位检查",
   "name": "perp_quality",
   "edition": "1",
   "description": "Check continuity, revision scope and capture age in a normalized export.",

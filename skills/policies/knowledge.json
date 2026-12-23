@@ -1,4 +1,5 @@
 {
+  "title": "内部知识库检索与引用",
   "name": "knowledge",
   "edition": "1",
   "description": "Retrieve one versioned excerpt or defer an ambiguous question.",

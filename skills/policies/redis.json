@@ -1,4 +1,5 @@
 {
+  "title": "Redis 集群槽位和复制状态诊断",
   "name":"redis",
   "edition":"1",
   "description":"Inspect the slot coverage and replication link reported by one node.",

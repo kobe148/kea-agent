@@ -1,4 +1,5 @@
 {
+  "title": "永续合约订单与仓位风险检查",
   "name": "perp_risk",
   "edition": "1",
   "description": "Flag pending orders or a lot threshold breach without authorizing any trade.",

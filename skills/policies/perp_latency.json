@@ -1,4 +1,5 @@
 {
+  "title": "永续合约链路延迟分析",
   "name": "perp_latency",
   "edition": "1",
   "description": "Inspect six ordered observations for one aligned trace.",

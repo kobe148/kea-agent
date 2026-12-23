@@ -25,6 +25,8 @@ func main() {
 func run(ctx context.Context, args []string) error {
 	if len(args) > 0 {
 		switch args[0] {
+		case "skills":
+			return listSkills(args[1:], printJSON)
 		case "demo":
 			return demo(ctx, args[1:], printJSON)
 		case "snapshot":
@@ -39,7 +41,7 @@ func run(ctx context.Context, args []string) error {
 			return service(ctx, args)
 		}
 	}
-	return fmt.Errorf("usage: kea demo [-list | skill] | perp [-h] | workflow [-h] | snapshot [-h] | init | serve | step | confirm-exit | eval")
+	return fmt.Errorf("usage: kea demo [-list | skill] | skills [-h] | perp [-h] | workflow [-h] | snapshot [-h] | init | serve | step | confirm-exit | eval")
 }
 
 func printJSON(v any) error {
