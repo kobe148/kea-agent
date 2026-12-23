@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 
 from restart import BIN, check, request, server
 from scenarios import configure
@@ -52,9 +53,13 @@ def main():
             request(link, reviewer, expected=404)
             # A slot can turn over during any HTTP request. Keep the original
             # timestamp for all retries, and use only the current slot for a first delivery.
-            tick = {"scheduled_for": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
             endpoint = url + "/v1/triggers/health"
             request(endpoint, owner, event, expected=400)
+            period = rules[1]["every_minutes"] * 60
+            remaining = period - time.time() % period
+            if remaining < 2:
+                time.sleep(remaining + .05)
+            tick = {"scheduled_for": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
             launched = request(endpoint, owner, tick, expected=201)
             again = request(endpoint, owner, tick)
             check(again["id"] == launched["id"] and "slot_utc" in again["origin"], "duplicate slot")
