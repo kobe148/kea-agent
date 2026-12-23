@@ -46,6 +46,19 @@ type brief struct {
 	Results []finding `json:"results"`
 }
 
+// codeOnly is a positive list for model-assisted triage. Never copy raw
+// facts, amounts, identifiers, digests, times, paths or interpolated text.
+// The reason and skill come from program-defined constants in this catalog.
+type codeOnly struct {
+	Skill  string       `json:"skill"`
+	Status agent.Status `json:"status"`
+	Reason string       `json:"reason"`
+}
+type codeReport struct {
+	Mode   string     `json:"data_mode"`
+	Checks []codeOnly `json:"checks"`
+}
+
 var errReview = errors.New("perp: one or more checks require review")
 
 // investigate never loads a service config or opens a database. Only an
@@ -65,6 +78,7 @@ func investigate(ctx context.Context, args []string, stdin io.Reader, out io.Wri
 	template := f.Bool("template", false, "print a synthetic kea.perp/v1 input")
 	only := f.String("skill", "", "one perp_* skill (default all six)")
 	structured := f.Bool("json", false, "write the deterministic report with verified evidence")
+	codes := f.Bool("codes", false, "JSON containing only source mode and fixed result codes")
 	strict := f.Bool("strict", false, "return a nonzero exit code on review")
 	if err := f.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -72,7 +86,7 @@ func investigate(ctx context.Context, args []string, stdin io.Reader, out io.Wri
 		}
 		return err
 	}
-	if f.NArg() != 0 {
+	if f.NArg() != 0 || *codes && *structured {
 		return agent.ErrInput
 	}
 	if *template {
@@ -95,8 +109,16 @@ func investigate(ctx context.Context, args []string, stdin io.Reader, out io.Wri
 	if err != nil {
 		return err
 	}
-	if *structured {
-		data, err := json.Marshal(report, json.Deterministic(true))
+	if *structured || *codes {
+		var output any = report
+		if *codes {
+			safe := codeReport{Mode: mode}
+			for _, r := range report.Results {
+				safe.Checks = append(safe.Checks, codeOnly{r.Skill, r.Status, r.Reason})
+			}
+			output = safe
+		}
+		data, err := json.Marshal(output, json.Deterministic(true))
 		if err != nil {
 			return err
 		}

@@ -132,3 +132,25 @@ func TestPerpFileIsolation(t *testing.T) {
 		t.Fatal("unprotected directory accepted")
 	}
 }
+
+// Compare the entire output so new fields cannot leak silently in the future.
+func TestPerpCodesOnly(t *testing.T) {
+	input := bytes.ReplaceAll(perp.Template(), []byte("U1"), []byte("restricted-label"))
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-file", "-", "-skill", "perp_reconcile", "-codes"}, `{"data_mode":"export","checks":[{"skill":"perp_reconcile","status":"review","reason":"missing_entry"}]}`},
+		{[]string{"scan", "-file", "../../perp/examples/blocks.jsonl", "-from", "101", "-to", "105", "-codes"}, `{"data_mode":"export","checks":[{"skill":"perp_scan","status":"done","reason":"frames_contiguous"}]}`},
+	}
+	for _, tc := range cases {
+		var out bytes.Buffer
+		if err := investigate(t.Context(), tc.args, bytes.NewReader(input), &out); err != nil || out.String() != tc.want+"\n" {
+			t.Fatal("unexpected disclosure or error", err)
+		}
+		out.Reset()
+		if err := investigate(t.Context(), append(tc.args, "-json"), bytes.NewReader(input), &out); err == nil || out.Len() != 0 {
+			t.Fatal("ambiguous report mode")
+		}
+	}
+}

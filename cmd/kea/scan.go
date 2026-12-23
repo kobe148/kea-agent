@@ -21,6 +21,7 @@ func inspectBlocks(ctx context.Context, args []string, stdin io.Reader, out io.W
 	first := flags.Uint64("from", 0, "expected first height, inclusive")
 	last := flags.Uint64("to", 0, "expected last height, inclusive")
 	structured := flags.Bool("json", false, "emit one structured report")
+	codes := flags.Bool("codes", false, "JSON containing only source mode and fixed result codes")
 	strict := flags.Bool("strict", false, "return a nonzero exit code on review")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -28,7 +29,7 @@ func inspectBlocks(ctx context.Context, args []string, stdin io.Reader, out io.W
 		}
 		return err
 	}
-	if flags.NArg() != 0 || *file == "" {
+	if flags.NArg() != 0 || *file == "" || *codes && *structured {
 		return agent.ErrInput
 	}
 	if *file != "-" {
@@ -48,8 +49,12 @@ func inspectBlocks(ctx context.Context, args []string, stdin io.Reader, out io.W
 		return err
 	}
 	var data []byte
-	if *structured {
-		data, err = json.Marshal(r, json.Deterministic(true))
+	if *structured || *codes {
+		var output any = r
+		if *codes {
+			output = codeReport{Mode: "export", Checks: []codeOnly{{"perp_scan", agent.Status(r.Status), r.Reason}}}
+		}
+		data, err = json.Marshal(output, json.Deterministic(true))
 		if err != nil {
 			return err
 		}
