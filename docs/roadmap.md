@@ -31,6 +31,10 @@
 | 6 | [轨迹回放](https://github.com/kobe148/kea-agent/commit/16e91d720b56e29b59ac8536e059b39deef788c3) · [自动评测](https://github.com/kobe148/kea-agent/commit/f179bb848af74ee387885094bc754a6287765366) | 人工盲评、错误分群、线上告警与发布门禁 |
 | 7 | [受限计算](https://github.com/kobe148/kea-agent/commit/4cd33337e19516b2835747a3bfb706e22795ab75) · [角色交接](https://github.com/kobe148/kea-agent/commit/fa292af67df63e4cb8bf5a6c6ee4c0ea3f334162) · [审批落单](https://github.com/kobe148/kea-agent/commit/41694aac0f4b63f194849c4e69faa287fd06a69e) | 真实审批人和业务副作用对账，按威胁模型决定是否引入隔离执行服务 |
 
+## 永续合约数据试点
+
+[六项只读技能](perp.md) 复用对账、数据分析和延迟排查能力。已支持本地文件预检、单市场规范化导出、独立状态核对和更正前后回放。真实试点仍需确认自建节点的事件与空帧语义、账户模式、分录来源、单位、企业授权和撤权、线上告警及对账效果。当前范围没有交易执行或自动修账。
+
 ## 同一底座上的八个方向
 
 | 场景 | 最小可核实产物 | 接入真实系统还需要 |

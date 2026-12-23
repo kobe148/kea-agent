@@ -47,6 +47,22 @@ go build -o bin/kea ./cmd/kea
 | [knowledge](skills/knowledge.go) | 内部知识库，`runbooks` | 用稀疏向量匹配中文或英文段落，给出版本出处，无匹配则转人工 |
 | [code_review](skills/artifact.go) | 代码审查，`batch` | 解析只读 Go 文件，在第 4 行定位循环内的 `defer`，全程不执行源码 |
 | [delivery](skills/delivery.go) | 研发效能，`build-partial` | 检查 Go 测试事件，指出缺失的必测包，避免将残缺报告当成通过 |
+| [perp_quality](docs/perp.md) | 资金流落后两块 | 核对账户范围、连续进度、采样时效 |
+| [perp_reconcile](docs/perp.md) | 资金费漏记 0.41 USDC | 先核独立状态，再逐笔比账和核对展示版本 |
+| [perp_position](docs/perp.md) | 两次买入，一次卖出 | 按块内顺序回放净手数、峰值与反手 |
+| [perp_trader](docs/perp.md) | 区间收益 296.54 USDC | 剔除外部净流入，拆分价差、费用、资金费和浮盈变化 |
+| [perp_risk](docs/perp.md) | 还有一笔未决订单 | 只核对订单计数和仓位观察阈值，转人工复核 |
+| [perp_latency](docs/perp.md) | 端到端 2,000 ms | 用一条已校时事件定位发布段 1,460 ms |
+
+## 只读排查永续合约数据
+
+```sh
+./bin/kea perp
+./bin/kea perp -example settled
+./bin/kea perp scan -file perp/examples/blocks.jsonl -from 101 -to 105
+```
+
+[实战指南](docs/perp.md) 从缺失的资金费讲到自建节点文件、私有导出和历史回放。六项检查由 Go 代码完成，不调用模型。接入 [Codex 技能](.agents/skills/kea-perp-check/SKILL.md) 时，可用 `-codes` 仅输出诊断码和状态。仓库中的输入均为合成案例。
 
 ## 进入服务模式
 
@@ -71,7 +87,7 @@ go build -o bin/kea ./cmd/kea
 make verify
 ```
 
-需要 Make、Python 3.10+ 和支持竞态检测的工具链。该命令覆盖格式、模块、vet、竞态、两种规划顺序、八个 HTTP 场景、多租户隔离和两次强制中断。真实 Redis 建群、本地模型和突发负载单独运行，见 [验收报告](docs/validation.md)。
+需要 Make、Python 3.10+ 和支持竞态检测的工具链。该命令覆盖格式、模块、vet、竞态、两种规划顺序下的 46 条回归、八个通用 HTTP 场景、永续账本换版、多租户隔离和三类进程中断。真实 Redis 建群、本地模型和突发负载单独运行，见 [验收报告](docs/validation.md)。
 
 **当前适合单机开发和受控试点。** 默认使用规则选路。配置模型后，只有多种合法动作可选时才向模型提问。审批只会生成本地排查工单。沙箱只执行内置 Wasm 比较函数。企业身份、真实数据口径、多机高可用、任意代码隔离及线上容量仍需按 [试点清单](docs/roadmap.md) 验证。
 

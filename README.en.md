@@ -35,6 +35,22 @@ go build -o bin/kea ./cmd/kea
 | `code_review` | A deferred call inside a Go loop, without executing the source |
 | `delivery` | Missing required package results in a Go test report |
 | `knowledge` | A versioned passage retrieved with sparse vectors |
+| `perp_quality` | Progress and freshness of a declared accounting window |
+| `perp_reconcile` | A missing funding leg, independently anchored balances and published revisions |
+| `perp_position` | Signed lots, peak absolute position and reversals |
+| `perp_trader` | Period profit excluding external cash flows |
+| `perp_risk` | Pending orders and one local position threshold |
+| `perp_latency` | Six aligned timestamps for a single event |
+
+## Read-only perpetuals investigations
+
+```sh
+./bin/kea perp
+./bin/kea perp -example settled
+./bin/kea perp scan -file perp/examples/blocks.jsonl -from 101 -to 105
+```
+
+The first example finds a missing funding entry of 0.41 USDC. The second uses a separate corrected fixture. The scanner verifies frame order and shape only. None of these commands require a model, network access or signing keys. Use `-codes` for fixed diagnostic codes or `-json` for private local evidence. See the [export contract](docs/perp.md) and [Codex skill](.agents/skills/kea-perp-check/SKILL.md) in Chinese. The current suite includes 46 labeled cases.
 
 ## Run the durable service
 
