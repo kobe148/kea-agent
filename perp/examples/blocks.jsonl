@@ -1,0 +1,5 @@
+{"local_time":"2026-06-01T11:59:56.020","block_time":"2026-06-01T11:59:56","block_number":101,"events":[["alias-A",{"id":"F1"}],["alias-B",{"id":"F1"}]]}
+{"local_time":"2026-06-01T11:59:57.020","block_time":"2026-06-01T11:59:57","block_number":102,"events":[["alias-A",{"id":"F2"}],["alias-C",{"id":"F2"}]]}
+{"local_time":"2026-06-01T11:59:58.020","block_time":"2026-06-01T11:59:58","block_number":103,"events":[]}
+{"local_time":"2026-06-01T11:59:59.020","block_time":"2026-06-01T11:59:59","block_number":104,"events":[["alias-A",{"id":"F3"}],["alias-D",{"id":"F3"}]]}
+{"local_time":"2026-06-01T12:00:00.020","block_time":"2026-06-01T12:00:00","block_number":105,"events":[]}

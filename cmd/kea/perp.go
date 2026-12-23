@@ -52,7 +52,14 @@ var errReview = errors.New("perp: one or more checks require review")
 // explicit file argument can select operator data. Even a missing path must
 // not be allowed to turn a failed pipeline into a passing example run.
 func investigate(ctx context.Context, args []string, stdin io.Reader, out io.Writer) error {
+	if len(args) > 0 && args[0] == "scan" {
+		return inspectBlocks(ctx, args[1:], stdin, out)
+	}
 	f := flag.NewFlagSet("perp", flag.ContinueOnError)
+	f.Usage = func() {
+		fmt.Fprintln(f.Output(), "kea perp [options] | kea perp scan -file FILE -from FIRST -to LAST")
+		f.PrintDefaults()
+	}
 	file := f.String("file", "", "one normalized export or - for stdin")
 	example := f.String("example", "case-42", "case-42, settled, gap, pending, omitted, mixed, stale, delayed-view")
 	template := f.Bool("template", false, "print a synthetic kea.perp/v1 input")
