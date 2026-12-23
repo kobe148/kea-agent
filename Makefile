@@ -4,7 +4,7 @@ PYTHON ?= python3
 export GOMAXPROCS ?= 4
 PARALLEL ?= 4
 
-.PHONY: build test check eval e2e verify redis load
+.PHONY: build test check eval e2e verify redis load sandbox
 
 build:
 	$(GO) build -p $(PARALLEL) -trimpath -o bin/kea ./cmd/kea
@@ -35,6 +35,9 @@ e2e: build
 verify: check eval e2e
 
 # Opt in separately to a disposable container or finite localhost load.
+sandbox:
+	$(PYTHON) -B scripts/sandbox.py --verify
+
 redis:
 	sh scripts/redis-cluster.sh
 
