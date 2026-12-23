@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS runs(
  created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL, deadline_ms INTEGER NOT NULL,
  UNIQUE(tenant,actor,idem)
 );
+CREATE INDEX IF NOT EXISTS runs_owner ON runs(tenant,actor,created_ms);
+CREATE INDEX IF NOT EXISTS runs_offers ON runs(tenant,deadline_ms) WHERE status='approval';
 CREATE INDEX IF NOT EXISTS runs_ready ON runs(status,updated_ms,lease_ms);
 CREATE TABLE IF NOT EXISTS turns(
  ordinal INTEGER PRIMARY KEY, run_id TEXT NOT NULL UNIQUE REFERENCES runs(id),

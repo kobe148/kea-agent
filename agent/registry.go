@@ -57,6 +57,9 @@ func NewRegistry(tools []Tool, skills []Skill) (*Registry, error) {
 
 func (r *Registry) Skills() []string { return slices.Sorted(maps.Keys(r.skills)) }
 
+// DataMode exposes only the operator-facing source label.
+func (r *Registry) DataMode(name string) string { return r.skills[name].DataMode }
+
 // Start binds a fresh task to the current skill edition. The host owns id.
 func (r *Registry) Start(id string, o Owner, in Input) (Task, error) {
 	s, ok := r.skills[in.Skill]
