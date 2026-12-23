@@ -18,6 +18,7 @@ import (
 // offline setup. A configured but invalid file fails startup, never quietly
 // substituting synthetic evidence or silently sending data to another host.
 type RuntimeConfig struct {
+	Perp         []FileBinding           `json:"perp,omitzero"`
 	Reports      []FileBinding           `json:"reports,omitempty"`
 	Code         []FileBinding           `json:"code,omitempty"`
 	WebSocket    *SocketConfig           `json:"websocket,omitzero"`
@@ -200,6 +201,20 @@ func assemble(dir string, cfg RuntimeConfig) (agent.Engine, error) {
 	// configured. A live model does not turn an example data source into a live one.
 	exports := map[string]bool{"knowledge": cfg.Documents != nil, "analytics": cfg.Metrics != nil, "incident": cfg.Incidents != nil, "code_review": cfg.Code != nil, "delivery": cfg.Reports != nil}
 	bundles := []skills.Bundle{skills.Reconcile(amounts), kb, metrics, incident, skills.Redis(redisRead), skills.WebSocket(socketRead), review, delivery}
+	// An explicit empty list disables the built-in cases. Invalid operator
+	// files are startup errors even when an example has the same reference.
+	cases, err := loadPerp(dir, cfg.Perp)
+	if err != nil {
+		return e, err
+	}
+	checks, err := skills.Perpetuals(cases)
+	if err != nil {
+		return e, err
+	}
+	for _, b := range checks {
+		exports[b.Skill.Name] = cfg.Perp != nil
+	}
+	bundles = append(bundles, checks...)
 	for i, b := range bundles {
 		mode := "example"
 		switch {

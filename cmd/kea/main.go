@@ -27,13 +27,15 @@ func run(ctx context.Context, args []string) error {
 		switch args[0] {
 		case "demo":
 			return demo(ctx, args[1:], printJSON)
+		case "perp":
+			return investigate(ctx, args[1:], os.Stdin, os.Stdout)
 		case "eval":
 			return evaluate(ctx, args[1:])
 		case "init", "serve", "step":
 			return service(ctx, args)
 		}
 	}
-	return fmt.Errorf("usage: kea demo [-list | skill] | init | serve | step | eval")
+	return fmt.Errorf("usage: kea demo [-list | skill] | perp [-h] | init | serve | step | eval")
 }
 
 func printJSON(v any) error {
@@ -59,6 +61,7 @@ func demo(ctx context.Context, args []string, write func(any) error) error {
 		{Skill: "code_review", Ref: "batch"},
 		{Skill: "delivery", Ref: "build-partial"},
 	}
+	examples = append(examples, perpDemos...)
 	in := examples[0]
 	if len(args) > 1 {
 		return agent.ErrInput

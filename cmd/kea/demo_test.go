@@ -22,6 +22,8 @@ func TestDemoIsOfflineAndComplete(t *testing.T) {
 		"reconcile": "page_api_gap", "knowledge": "cited_passage", "analytics": "increase",
 		"incident": "propose_ticket", "code_review": "defer_in_loop", "delivery": "report_incomplete",
 		"redis": "cluster_degraded", "websocket": "slow_echo",
+		"perp_quality": "watermark_gap", "perp_latency": "latency_over_budget", "perp_trader": "profit_explained",
+		"perp_risk": "orders_unresolved", "perp_reconcile": "missing_entry", "perp_position": "position_checked",
 	}
 	for _, in := range inputs {
 		events := 0

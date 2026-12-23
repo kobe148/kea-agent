@@ -20,8 +20,8 @@ type Check struct {
 // Case retains only summaries. Raw journals are not copied into the service
 // database or passed to a planner. Digest pins the exact bytes of the export.
 type Case struct {
-	Tenant, Ref, Window, Digest string
-	Reports                     map[string][]Check
+	Tenant, Ref, Window, Digest, Network string
+	Reports                              map[string][]Check
 }
 
 func number(n int64) string  { return strconv.FormatInt(n, 10) }
@@ -126,7 +126,7 @@ func latency(t *timing) Check {
 // reads only the receipts in its own path, stopping at the first blocker.
 func analyze(p packet, digest string) (Case, error) {
 	s := p.Scope
-	r := Case{Tenant: s.Tenant, Ref: s.Ref, Window: s.Window, Digest: digest, Reports: make(map[string][]Check)}
+	r := Case{Network: s.Network, Tenant: s.Tenant, Ref: s.Ref, Window: s.Window, Digest: digest, Reports: make(map[string][]Check)}
 	cut := quality(p)
 	r.Reports["perp_quality"] = []Check{cut}
 	r.Reports["perp_latency"] = []Check{latency(p.Timing)}

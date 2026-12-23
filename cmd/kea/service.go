@@ -46,6 +46,11 @@ func initDir(dir string) error {
 	for _, ref := range []string{"build-ok", "build-red", "build-partial"} {
 		owner.Read = append(owner.Read, control.Resource{Skill: "delivery", Ref: ref})
 	}
+	// Only the specific synthetic exercises are granted on initialization.
+	// Real exports require explicit owner grants in the private directory.
+	for _, ex := range perpDemos {
+		owner.Read = append(owner.Read, control.Resource{Skill: ex.Skill, Ref: ex.Ref})
+	}
 	reviewToken := rand.Text()
 	reviewer := control.Account{Owner: agent.Owner{Tenant: "demo", Actor: "reviewer"}, TokenHash: control.TokenHash(reviewToken), Approve: []control.Resource{{Skill: "incident", Ref: "checkout"}}}
 	b, err := json.Marshal([]control.Account{owner, reviewer})
