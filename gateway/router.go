@@ -105,11 +105,12 @@ func (r *Router) Choose(ctx context.Context, p agent.Prompt) (agent.Choice, erro
 		if c.Attempts > 0 {
 			total.Model = c.Model
 		}
-		if len(c.Model) > 128 || c.InputTokens < 0 || c.OutputTokens < 0 || c.InputTokens > 1<<24 || c.OutputTokens > 1<<24 {
+		if c.RequestBytes < 0 || c.RequestBytes > 1<<20 || len(c.Model) > 128 || c.InputTokens < 0 || c.OutputTokens < 0 || c.InputTokens > 1<<24 || c.OutputTokens > 1<<24 {
 			return total, agent.ErrProvider
 		}
 		if c.Attempts > 0 {
-			call := agent.ModelCall{Model: c.Model, Code: agent.Code(err), Millis: time.Since(started).Milliseconds(), InputTokens: c.InputTokens, OutputTokens: c.OutputTokens}
+			total.RequestBytes += c.RequestBytes
+			call := agent.ModelCall{RequestBytes: c.RequestBytes, Model: c.Model, Code: agent.Code(err), Millis: time.Since(started).Milliseconds(), InputTokens: c.InputTokens, OutputTokens: c.OutputTokens}
 			// Do not infer a zero bill from a timeout or an absent usage envelope.
 			if price := route.price; price != nil && c.InputTokens > 0 && c.OutputTokens > 0 {
 				call.Estimated = new(price.Input*c.InputTokens + price.Output*c.OutputTokens)

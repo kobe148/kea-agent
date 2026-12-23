@@ -20,11 +20,18 @@ type Turn struct {
 // authorized options and active-step history are never truncated. The caller
 // must not mistake a byte budget for provider-specific token accounting.
 func BuildPrompt(t Task, d Decision, budget int) (Prompt, error) {
+	p, _, err := buildPrompt(t, d, budget)
+	return p, err
+}
+
+// Return the length we already measured. Never retain or log the serialized
+// prompt. Only the selected skill, role and legal options enter this object.
+func buildPrompt(t Task, d Decision, budget int) (Prompt, int, error) {
 	if budget <= 0 {
 		budget = 512
 	}
 	if len(t.Memory) > MaxTurns {
-		return Prompt{}, ErrLimit
+		return Prompt{}, 0, ErrLimit
 	}
 	p := Prompt{Skill: t.Input.Skill, Role: d.Role, Allowed: slices.Clone(d.Options), Hint: d.Hint}
 	for _, s := range t.Steps {
@@ -32,18 +39,23 @@ func BuildPrompt(t Task, d Decision, budget int) (Prompt, error) {
 	}
 	for _, m := range t.Memory {
 		if !ValidName(m.Outcome) || len(m.Tools) > MaxSteps {
-			return Prompt{}, ErrEvidence
+			return Prompt{}, 0, ErrEvidence
 		}
 		for _, n := range m.Tools {
 			if !ValidName(n) {
-				return Prompt{}, ErrEvidence
+				return Prompt{}, 0, ErrEvidence
 			}
 		}
 		p.Recent = append(p.Recent, Turn{Outcome: m.Outcome, Tools: slices.Clone(m.Tools)})
 	}
-	fits := func() bool { b, err := json.Marshal(p); return err == nil && len(b) <= budget }
+	var size int
+	fits := func() bool {
+		b, err := json.Marshal(p)
+		size = len(b)
+		return err == nil && size <= budget
+	}
 	if fits() {
-		return p, nil
+		return p, size, nil
 	}
 	p.Earlier = make(map[string]int)
 	for len(p.Recent) > 0 {
@@ -51,12 +63,12 @@ func BuildPrompt(t Task, d Decision, budget int) (Prompt, error) {
 		p.Earlier[p.Recent[i].Outcome]++
 		p.Recent = p.Recent[:i:i]
 		if fits() {
-			return p, nil
+			return p, size, nil
 		}
 	}
 	p.Earlier = nil
 	if !fits() {
-		return Prompt{}, ErrLimit
+		return Prompt{}, 0, ErrLimit
 	}
-	return p, nil
+	return p, size, nil
 }

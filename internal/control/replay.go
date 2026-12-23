@@ -14,6 +14,8 @@ import (
 // Meter separates observed token counts from the priced subset. Unknown
 // charges must not be silently included in a zero-cost success statistic.
 type Meter struct {
+	PromptBytes  int64 `json:"prompt_bytes,omitzero"`
+	RequestBytes int64 `json:"request_bytes,omitzero"`
 	// Delegations are reserved external attempts. No provider bill was observed.
 	Delegations int `json:"unpriced_delegations,omitzero"`
 	// Unsettled counts precharged plans for which no model outcome was observed.
@@ -31,6 +33,11 @@ func (m *Meter) add(ev agent.Event) error {
 	if ev.Attempts < 0 || ev.Attempts > 2 || len(ev.Calls) > ev.Attempts || ev.InputTokens < 0 || ev.OutputTokens < 0 {
 		return ErrCorrupt
 	}
+	if ev.PromptBytes < 0 || ev.PromptBytes > 1<<20 || ev.RequestBytes < 0 || ev.RequestBytes > int64(ev.Attempts)<<20 {
+		return ErrCorrupt
+	}
+	m.PromptBytes += int64(ev.PromptBytes)
+	m.RequestBytes += ev.RequestBytes
 	m.Attempts += ev.Attempts
 	m.Input += ev.InputTokens
 	m.Output += ev.OutputTokens

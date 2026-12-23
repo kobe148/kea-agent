@@ -431,6 +431,8 @@ function details(run,trace,node,paused) {
 function usagePanel(m,units) {
   return el("div","usage-grid",field("预留单元",units),field("预估费用",money(m)),
     field("输入 Token",m.input_tokens),field("输出 Token",m.output_tokens),
+    field("业务提示词",m.prompt_bytes?m.prompt_bytes+" B":"—"),
+    field("请求体（含重试）",m.request_bytes?m.request_bytes+" B":"—"),
     field("模型尝试",m.model_attempts),field("规则回退",m.rule_fallbacks),
     field("未标价调用",m.unpriced_attempts),field("未结算规划",m.unsettled_plans),
     field("外部派发（未计价）",m.unpriced_delegations||0));

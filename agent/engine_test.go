@@ -193,6 +193,9 @@ func TestReceiptMustMatchChosenTool(t *testing.T) {
 func TestInvalidMeteringCannotEnterTrace(t *testing.T) {
 	for _, c := range []agent.Choice{
 		{Tool: "b", Attempts: 3},
+		{Tool: "b", Attempts: 1, RequestBytes: -1},
+		{Tool: "b", Attempts: 1, RequestBytes: 1<<20 + 1},
+		{Tool: "b", Attempts: 1, Calls: []agent.ModelCall{{RequestBytes: 900}}},
 		{Tool: "b", Calls: []agent.ModelCall{{}}},
 		{Tool: "b", Attempts: 1, Calls: []agent.ModelCall{{Estimated: new(int64(-1))}}},
 		{Tool: "b", InputTokens: 1 << 60},

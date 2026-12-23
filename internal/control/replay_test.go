@@ -18,8 +18,8 @@ func TestReplayOfflineIncludesInterruptedLease(t *testing.T) {
 	plans := 0
 	l.s.engine.Provider = agent.ProviderFunc(func(context.Context, agent.Prompt) (agent.Choice, error) {
 		plans++
-		return agent.Choice{Model: "p", Tool: "page", Attempts: 2, InputTokens: 10, OutputTokens: 2,
-			Calls: []agent.ModelCall{{Model: "failed", Code: "unavailable"}, {Model: "p", InputTokens: 10, OutputTokens: 2, Estimated: new(int64(44))}}}, nil
+		return agent.Choice{Model: "p", Tool: "page", Attempts: 2, RequestBytes: 1150, InputTokens: 10, OutputTokens: 2,
+			Calls: []agent.ModelCall{{Model: "failed", Code: "unavailable", RequestBytes: 550}, {Model: "p", RequestBytes: 600, InputTokens: 10, OutputTokens: 2, Estimated: new(int64(44))}}}, nil
 	})
 	run := l.submit(t, "one", full())
 	ctx := t.Context()
@@ -32,7 +32,7 @@ func TestReplayOfflineIncludesInterruptedLease(t *testing.T) {
 	l.drain(t)
 	tr, err := l.s.Replay(ctx, l.p, run.Task.ID)
 	if err != nil || len(tr.Spans) != 4 || tr.Spans[0].State != "superseded" || tr.Spans[1].State != "committed" ||
-		tr.Decision.Reason != "page_api_gap" || tr.Meter.Estimate != 44 || tr.Meter.Unsettled != 1 || tr.Meter.Unpriced != 1 || tr.Meter.Attempts != 2 {
+		tr.Decision.Reason != "page_api_gap" || tr.Meter.Estimate != 44 || tr.Meter.PromptBytes <= 0 || tr.Meter.RequestBytes != 1150 || tr.Meter.Unsettled != 1 || tr.Meter.Unpriced != 1 || tr.Meter.Attempts != 2 {
 		t.Fatal(tr, err)
 	}
 	if reads != 3 || plans != 1 {

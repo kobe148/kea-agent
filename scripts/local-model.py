@@ -11,9 +11,10 @@ import urllib.request
 
 
 def main():
-    if len(sys.argv) != 4:
-        raise SystemExit("usage: local-model.py ./bin/kea /path/llama-server /path/model.gguf")
-    kea, binary, model = (str(Path(x).resolve(strict=True)) for x in sys.argv[1:])
+    compare = sys.argv[4:] == ["--skill-check"]
+    if len(sys.argv) != 4 and not compare:
+        raise SystemExit("usage: local-model.py ./bin/kea /path/llama-server /path/model.gguf [--skill-check]")
+    kea, binary, model = (str(Path(x).resolve(strict=True)) for x in sys.argv[1:4])
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         address = "127.0.0.1:" + str(sock.getsockname()[1])
@@ -38,14 +39,22 @@ def main():
                 time.sleep(0.25)
             else:
                 raise SystemExit("model startup timeout")
+            if compare:
+                # Only synthetic inputs are used. The Go test compares the real
+                # HTTP payload and model-reported usage at four catalog sizes.
+                subprocess.run(["go", "test", "-p", "1", "-v", "-count=1", "./gateway",
+                                "-run", "^TestSkillCatalogIsolation$", "-args",
+                                "-kea-local-planner=" + address],
+                               cwd=Path(__file__).resolve().parent.parent, check=True, timeout=90)
             res = subprocess.run([kea, "eval", "-local-planner", address],
                                  cwd=work, capture_output=True, timeout=240)
             if not res.stdout:
                 raise SystemExit("Kea produced no evaluation report")
             report = json.loads(res.stdout)
             usage = [r["usage"] for r in report["results"]]
-            stats = {k: sum(u[k] for u in usage) for k in
-                     ("model_attempts", "input_tokens", "output_tokens", "rule_fallbacks")}
+            stats = {k: sum(u.get(k, 0) for u in usage) for k in
+                     ("model_attempts", "input_tokens", "output_tokens", "rule_fallbacks",
+                      "prompt_bytes", "request_bytes")}
             failures = [r["name"] for r in report["results"] if r["failures"]]
             print(json.dumps({"total": report["total"], "passed": report["passed"],
                               "failures": failures, **stats}))

@@ -20,14 +20,14 @@ func TestOrderedFailover(t *testing.T) {
 		a := agent.ProviderFunc(func(_ context.Context, p agent.Prompt) (agent.Choice, error) {
 			count++
 			p.Allowed[0] = "bad"
-			return agent.Choice{InputTokens: 10}, tc.err
+			return agent.Choice{InputTokens: 10, RequestBytes: 520}, tc.err
 		})
 		b := agent.ProviderFunc(func(_ context.Context, p agent.Prompt) (agent.Choice, error) {
 			count++
 			if !slices.Equal(p.Allowed, []string{"api", "page"}) {
 				t.Fatal("mutated options")
 			}
-			return agent.Choice{Tool: "api", Model: "second", InputTokens: 12}, nil
+			return agent.Choice{Tool: "api", Model: "second", InputTokens: 12, RequestBytes: 600}, nil
 		})
 		r, err := NewRouter(Route{Provider: a, Parallel: 1, PerSecond: 10}, Route{Provider: b, Parallel: 1, PerSecond: 10})
 		if err != nil {
@@ -37,7 +37,7 @@ func TestOrderedFailover(t *testing.T) {
 		if count != tc.wantCalls || c.Attempts != count {
 			t.Fatal(c, count)
 		}
-		if count == 2 && (c.Model != "second" || c.InputTokens != 22 || err != nil) {
+		if count == 2 && (c.Model != "second" || c.InputTokens != 22 || c.RequestBytes != 1120 || c.Calls[1].RequestBytes != 600 || err != nil) {
 			t.Fatal(c, err)
 		}
 		if count == 1 && !errors.Is(err, tc.err) {

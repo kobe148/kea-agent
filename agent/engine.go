@@ -52,36 +52,41 @@ func invoke[T any](call func() (T, error)) (value T, err error) {
 // choose makes the safe path independent of the model. The provider may see
 // only allowed names and bounded, structured history. Its reply
 // is a proposal and cannot change the workflow or grant authority.
-func (e Engine) choose(ctx context.Context, t Task, d Decision) (Choice, string, error) {
+func (e Engine) choose(ctx context.Context, t Task, d Decision) (Choice, string, int, error) {
 	first := Choice{Tool: d.Options[0]}
 	if len(d.Options) == 1 {
-		return first, "forced", nil
+		return first, "forced", 0, nil
 	}
 	if e.Provider == nil {
-		return first, "rule", nil
+		return first, "rule", 0, nil
 	}
-	p, err := BuildPrompt(t, d, e.PromptBytes)
+	p, size, err := buildPrompt(t, d, e.PromptBytes)
 	if err != nil {
-		return Choice{}, "", err
+		return Choice{}, "", 0, err
+	}
+	// Keep even a custom embedder's prompt within the receipt size range
+	// accepted by the durable replay meter.
+	if size > 1<<20 {
+		return Choice{}, "", 0, ErrLimit
 	}
 	c, err := invoke(func() (Choice, error) { return e.Provider.Choose(ctx, p) })
 	if ctx.Err() != nil {
-		return Choice{}, "", ctx.Err()
+		return Choice{}, "", size, ctx.Err()
 	}
 	if err != nil {
 		if !e.Fallback || !errors.Is(err, ErrUnavailable) {
 			c.Tool = ""
-			return c, "", err
+			return c, "", size, err
 		}
 		// Keep billed usage from a failed route, but ignore its proposed action.
 		c.Tool = first.Tool
-		return c, "fallback", nil
+		return c, "fallback", size, nil
 	}
 	if !slices.Contains(d.Options, c.Tool) {
 		c.Tool = ""
-		return c, "", ErrProvider
+		return c, "", size, ErrProvider
 	}
-	return c, "model", nil
+	return c, "model", size, nil
 }
 
 // validUsage rejects corrupt metering before a provider can make an otherwise
@@ -94,21 +99,25 @@ func (c Choice) validUsage() bool {
 		len(c.Model) > 128 || !utf8.ValidString(c.Model) {
 		return false
 	}
-	var input, output int64
+	if c.RequestBytes < 0 || c.RequestBytes > int64(c.Attempts)<<20 {
+		return false
+	}
+	var input, output, totalBytes int64
 	for _, call := range c.Calls {
-		if call.Millis < 0 || len(call.Model) > 128 || !utf8.ValidString(call.Model) ||
+		if call.RequestBytes < 0 || call.RequestBytes > 1<<20 || call.Millis < 0 || len(call.Model) > 128 || !utf8.ValidString(call.Model) ||
 			call.Code != "" && !ValidName(call.Code) ||
 			call.InputTokens < 0 || call.InputTokens > maxTokens || call.OutputTokens < 0 || call.OutputTokens > maxTokens ||
 			call.Estimated != nil && (*call.Estimated < 0 || *call.Estimated > (call.InputTokens+call.OutputTokens)*1e9) {
 			return false
 		}
+		totalBytes += call.RequestBytes
 		input += call.InputTokens
 		output += call.OutputTokens
 	}
 	if len(c.Calls) == c.Attempts {
-		return input == c.InputTokens && output == c.OutputTokens
+		return totalBytes == c.RequestBytes && input == c.InputTokens && output == c.OutputTokens
 	}
-	return input <= c.InputTokens && output <= c.OutputTokens
+	return totalBytes <= c.RequestBytes && input <= c.InputTokens && output <= c.OutputTokens
 }
 
 // Advance accepts only a legal, unfinished prefix. An error returns no
@@ -156,7 +165,7 @@ func (e Engine) Advance(ctx context.Context, t Task, emit Emit) (Transition, err
 	}
 	start := time.Now()
 	e.Provider = e.planner(t, d)
-	c, by, planErr := e.choose(ctx, delegated, action)
+	c, by, promptBytes, planErr := e.choose(ctx, delegated, action)
 	if errors.Is(planErr, ErrAdapterPanic) {
 		// We have no plan receipt. Keep the durable reservation unsettled
 		// so cost reconciliation can see the interrupted external call.
@@ -165,7 +174,9 @@ func (e Engine) Advance(ctx context.Context, t Task, emit Emit) (Transition, err
 	if !c.validUsage() {
 		return Transition{}, ErrProvider
 	}
-	plan := Event{Kind: "plan.completed", Calls: c.Calls, By: by, Tool: c.Tool, Model: c.Model, InputTokens: c.InputTokens, OutputTokens: c.OutputTokens, Attempts: c.Attempts, Millis: time.Since(start).Milliseconds()}
+	plan := Event{Kind: "plan.completed", Calls: c.Calls, By: by, Tool: c.Tool, Model: c.Model,
+		PromptBytes: promptBytes, RequestBytes: c.RequestBytes, InputTokens: c.InputTokens, OutputTokens: c.OutputTokens,
+		Attempts: c.Attempts, Millis: time.Since(start).Milliseconds()}
 	if planErr != nil {
 		plan.Kind = "plan.failed"
 		plan.Code = Code(planErr)

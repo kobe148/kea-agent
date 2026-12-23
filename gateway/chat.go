@@ -55,7 +55,7 @@ func requestBody(model string, p agent.Prompt) ([]byte, error) {
 			{"role": "user", "content": string(prompt)},
 		},
 		"response_format": map[string]any{"type": "json_schema", "json_schema": map[string]any{"name": "action", "strict": true, "schema": schema}},
-	})
+	}, json.Deterministic(true))
 }
 
 func (c *Chat) Choose(parent context.Context, p agent.Prompt) (agent.Choice, error) {
@@ -74,6 +74,7 @@ func (c *Chat) Choose(parent context.Context, p agent.Prompt) (agent.Choice, err
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
+	choice.RequestBytes = int64(len(body))
 	res, err := c.client.Do(req)
 	if err != nil {
 		if parent.Err() != nil {

@@ -132,6 +132,9 @@ type Prompt struct {
 // ModelCall records one route attempt. A missing cost means usage or a rate
 // was not available. The unit is one billionth of a US dollar.
 type ModelCall struct {
+	// RequestBytes counts the serialized body of this attempt when supplied
+	// by a transport. Retries have distinct envelopes and possibly models.
+	RequestBytes int64  `json:"request_bytes,omitzero"`
 	Model        string `json:"model"`
 	Code         string `json:"code,omitempty"`
 	Millis       int64  `json:"elapsed_ms"`
@@ -142,6 +145,7 @@ type ModelCall struct {
 
 // Choice can name one tool only. Reported usage may be unknown on errors.
 type Choice struct {
+	RequestBytes              int64
 	Tool                      string
 	Model                     string
 	InputTokens, OutputTokens int64
@@ -161,6 +165,10 @@ func (f ProviderFunc) Choose(ctx context.Context, p Prompt) (Choice, error) { re
 // Event carries trace metadata only. Persisted events must never include
 // provider error bodies, private prompts, credentials or unfiltered results.
 type Event struct {
+	// One logical business prompt per plan. RequestBytes sums the serialized
+	// provider bodies, including retries. Both are distinct from billed tokens.
+	PromptBytes  int         `json:"prompt_bytes,omitzero"`
+	RequestBytes int64       `json:"request_bytes,omitzero"`
 	Proof        string      `json:"receipt_checksum,omitempty"`
 	From         string      `json:"from_role,omitempty"`
 	Calls        []ModelCall `json:"model_calls,omitempty"`
