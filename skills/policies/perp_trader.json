@@ -1,0 +1,13 @@
+{
+  "name": "perp_trader",
+  "edition": "1",
+  "description": "Attribute one interval excluding external transfers and opening unrealized PnL.",
+  "roles": {
+    "auditor": [
+      "perp_trader_cut",
+      "perp_trader_state",
+      "perp_trader_ledger",
+      "perp_trader_attribution"
+    ]
+  }
+}

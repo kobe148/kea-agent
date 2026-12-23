@@ -93,7 +93,7 @@ func query(t Task, d Decision, tool string) Query {
 	if t.Input.Reported != nil {
 		t.Input.Reported = new(*t.Input.Reported)
 	}
-	return Query{RunID: t.ID, Owner: t.Owner, Input: t.Input, Tool: tool, Role: d.Role}
+	return Query{RunID: t.ID, Snapshot: t.Snapshot, Owner: t.Owner, Input: t.Input, Tool: tool, Role: d.Role}
 }
 
 // check enforces envelope invariants before running the domain validator.

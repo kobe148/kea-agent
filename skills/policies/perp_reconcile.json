@@ -1,0 +1,13 @@
+{
+  "name": "perp_reconcile",
+  "edition": "1",
+  "description": "Compare one collateral pool against independent state, effective rows and optional views.",
+  "roles": {
+    "auditor": [
+      "perp_reconcile_cut",
+      "perp_reconcile_state",
+      "perp_reconcile_ledger",
+      "perp_reconcile_views"
+    ]
+  }
+}

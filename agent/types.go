@@ -44,11 +44,15 @@ type Task struct {
 // Query is bound by the host. A tool never accepts a model-supplied tenant,
 // network address or shell command.
 type Query struct {
-	RunID string
-	Owner Owner
-	Input Input
-	Tool  string
-	Role  string
+	// Snapshot is the host-bound revision captured at Start. A verifier can
+	// use it to check a receipt against that revision after a restart,
+	// without confusing a changed export with the original observation.
+	Snapshot string
+	RunID    string
+	Owner    Owner
+	Input    Input
+	Tool     string
+	Role     string
 }
 
 // Fact is a small normalized receipt, not an arbitrary upstream response.

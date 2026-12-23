@@ -1,0 +1,10 @@
+{
+  "name": "perp_quality",
+  "edition": "1",
+  "description": "Check continuity, revision scope and capture age in a normalized export.",
+  "roles": {
+    "auditor": [
+      "perp_quality_cut"
+    ]
+  }
+}

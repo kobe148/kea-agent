@@ -1,0 +1,13 @@
+{
+  "name": "perp_risk",
+  "edition": "1",
+  "description": "Flag pending orders or a lot threshold breach without authorizing any trade.",
+  "roles": {
+    "auditor": [
+      "perp_risk_cut",
+      "perp_risk_state",
+      "perp_risk_ledger",
+      "perp_risk_risk"
+    ]
+  }
+}

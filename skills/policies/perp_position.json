@@ -1,0 +1,13 @@
+{
+  "name": "perp_position",
+  "edition": "1",
+  "description": "Replay signed lot changes only after matching the ledger.",
+  "roles": {
+    "auditor": [
+      "perp_position_cut",
+      "perp_position_state",
+      "perp_position_ledger",
+      "perp_position_position"
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "perp_latency",
+  "edition": "1",
+  "description": "Inspect six ordered observations for one aligned trace.",
+  "roles": {
+    "auditor": [
+      "perp_latency_trace"
+    ]
+  }
+}
