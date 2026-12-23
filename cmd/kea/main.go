@@ -27,6 +27,8 @@ func run(ctx context.Context, args []string) error {
 		switch args[0] {
 		case "demo":
 			return demo(ctx, args[1:], printJSON)
+		case "workflow":
+			return runWorkflow(ctx, args[1:], os.Stdin, printJSON)
 		case "perp":
 			return investigate(ctx, args[1:], os.Stdin, os.Stdout)
 		case "eval":
@@ -35,7 +37,7 @@ func run(ctx context.Context, args []string) error {
 			return service(ctx, args)
 		}
 	}
-	return fmt.Errorf("usage: kea demo [-list | skill] | perp [-h] | init | serve | step | eval")
+	return fmt.Errorf("usage: kea demo [-list | skill] | perp [-h] | workflow [-h] | init | serve | step | eval")
 }
 
 func printJSON(v any) error {

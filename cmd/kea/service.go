@@ -29,7 +29,7 @@ const accessName = "access.local.json"
 
 // initDir refuses to reuse an existing directory. A fresh token is never
 // printed to stdout or copied into a command line by the server.
-func initDir(dir string) error {
+func initDir(dir string, workflowExamples bool) error {
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return err
 	}
@@ -50,6 +50,9 @@ func initDir(dir string) error {
 	// Real exports require explicit owner grants in the private directory.
 	for _, ex := range perpDemos {
 		owner.Read = append(owner.Read, control.Resource{Skill: ex.Skill, Ref: ex.Ref})
+	}
+	if workflowExamples {
+		addWorkflowExamples(&owner)
 	}
 	reviewToken := rand.Text()
 	reviewer := control.Account{Owner: agent.Owner{Tenant: "demo", Actor: "reviewer"}, TokenHash: control.TokenHash(reviewToken), Approve: []control.Resource{{Skill: "incident", Ref: "checkout"}}}
@@ -115,6 +118,10 @@ func loadAccess(dir string, a *control.Access) error {
 // one-step troubleshooting command. The server binds to loopback only.
 func service(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	var workflowExamples bool
+	if args[0] == "init" {
+		flags.BoolVar(&workflowExamples, "workflow-examples", false, "grant all six checks on three synthetic investigations")
+	}
 	dir := flags.String("dir", "var", "private data directory")
 	addr := flags.String("addr", "127.0.0.1:8090", "loopback address and port")
 	workers := flags.Int("workers", 2, "workers (0 for HTTP only)")
@@ -125,7 +132,7 @@ func service(ctx context.Context, args []string) error {
 		return agent.ErrInput
 	}
 	if args[0] == "init" {
-		return initDir(*dir)
+		return initDir(*dir, workflowExamples)
 	}
 	st, err := os.Stat(*dir)
 	if err != nil || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
