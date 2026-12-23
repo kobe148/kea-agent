@@ -2,7 +2,7 @@
 
 需要 Go 1.27.5、POSIX 终端、curl 和 jq。第一次构建下载 Go 模块。默认模型关闭，业务样例都在本地。黑盒演练另需 Python 3.10+ 标准库。把生成的数据目录放在可信的本地文件系统，拒绝共享目录、符号链接和外部可写的父目录。
 
-想直接从永续合约的资金费差异开始，可以先运行 [六项只读排查](perp.md)。下文仍使用通用支付对账案例。
+想直接从永续合约的资金费差异开始，可以先运行 [六项只读排查](perp.md)。需要图形界面时可以先看[控制台入口](desktop.md)和[工作流实战](workflows.md)。下文仍使用通用支付对账案例，不用安装扩展。
 
 ## 1. 看一遍最短执行路径
 
@@ -86,7 +86,7 @@ go test -count=1 -run 'TestExpiredWorker|TestCancellationDuringIO|TestCorruption
 
 同一个 `id` 只允许原主体访问。未认证返回 401，无对象权限提交返回 403，跨主体读取已有任务返回 404。JSON 请求上限 16 KiB，重复键、额外字段和越权的身份字段都会被拒绝。`review` 表示应交给人复核，`done` 只表示达到了该技能的证据标准。客户端应根据 `next.status` 判断状态。
 
-更多例子见 [故障审批与运维](operations.md) 和 [替换数据源](gateways.md)。
+`GET /v1/session` 查询本人的授权摘要。`GET /v1/runs`、`GET /v1/workflows` 和 `GET /v1/approvals` 对应单任务、工作流和待办索引。前端展示的按钮无法代替每次服务端授权。更多例子见 [故障审批与运维](operations.md)、[工作流接口](workflows.md)、[定时与事件入口](triggers.md)、[单页授权](browser.md)和[替换数据源](gateways.md)。
 
 ## 6. 从练习走向真实接入
 

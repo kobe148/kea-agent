@@ -11,8 +11,10 @@
 | `example` | 代码内置观测，适合学习与自动回归 | 仅执行 `kea init` |
 | `export` | 启动时装入的文档、指标、故障或文件快照 | 安装下面的样例配置 |
 | `live` | 一次任务实际尝试连接配置的上游 | 指定 MCP、Redis 或专用回显端点 |
+| `browser` | 由授权的单个 Chrome 文档提交的客户端观测 | [本地演练页与真实站点](browser.md) |
+| `external` | 已审核文件交给受信 CLI 复核的分类回执 | [先用离线替身核验](executors.md) |
 
-即使走真实模型，内置数据仍为 `example`。`live` 也可能连的是测试服务器，需核对回执和运行环境。`runtime.local.json`、`limits.local.json` 在启动时读取，修改后重启服务。仅权限文件支持 SIGHUP。单独运行 `kea step` 也必须使用同一目录、版本与配置。
+即使走真实模型，内置数据仍为 `example`。`live` 也可能连的是测试服务器，需核对回执和运行环境。`runtime.local.json`、`limits.local.json` 和可选的 [`triggers.local.json`](triggers.md) 由服务在启动时读取，修改后重启服务。仅权限文件支持 SIGHUP。单独运行 `kea step` 也必须使用同一目录、版本与配置。
 
 ```sh
 go build -o bin/kea ./cmd/kea
@@ -22,9 +24,11 @@ install -m 600 examples/limits.json var-example/limits.local.json
 ./bin/kea serve -dir var-example -addr 127.0.0.1:8091
 ```
 
-[样例配置](../examples/runtime.json) 可以直接用。每个顶层配置块替换对应技能的整组样例。未填写的技能仍保留示例，接入测试租户前移除不需要的授权。文件必须在私有目录内、仅属主可读写，最多 1 MiB。未知字段、重复字段、`null`、非法地址或指明但未设置的密钥环境变量会阻止启动。不同配置块放在同一 JSON 对象内。凭据只从当前进程环境读取，示例中的变量名需要自己分配。
+[样例配置](../examples/runtime.json) 可以直接用。每个顶层配置块替换对应技能的整组样例。未填写的技能仍保留示例，接入测试租户前移除不需要的授权。文件必须在私有目录内、仅属主可读写，最多 1 MiB。未知字段、重复字段、`null`、非法地址或指明但未设置的密钥环境变量会阻止启动。不同配置块放在同一 JSON 对象内。这里的端点密钥从当前进程环境读取。可选外部 CLI 的专用身份和快照授权另见[操作说明](executors.md)。
 
 ## 1. 模型网关
+
+先用 `./bin/kea skills -query 对账`、`./bin/kea skills -show reconcile` 定位策略和工具。查看[输入与用量实验](skills.md)，区分本地注册、业务上下文、HTTP 请求体与实际推理 Token。
 
 默认按最安全的固定顺序执行。只有两个以上合法动作时，模型才在当前角色的候选里选择一个。下例给本地的 Chat Completions 兼容服务使用。
 

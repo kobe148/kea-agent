@@ -23,6 +23,10 @@ make build
 | `delayed-view` | `mixed_revisions`，客户端为 r17，读库和 API 为 r18 | 保存同一用户当时的版本号、快照和增量序号 |
 | `pending` | `perp_risk` 转 `orders_unresolved`，有 1 笔未决订单 | 找订单负责人核对已有回执，保留预占 |
 
+### 六项检查需要按什么顺序跑
+
+`kea perp` 适合逐项读回执，`kea workflow` 将检查组织成一张有依赖的图。用 `./bin/kea workflow -example gap` 演练水位不足。延迟分支仍完成，依赖水位与对账的四项检查都不领取。用 `./bin/kea workflow -example settled -spec` 生成控制台同款提交体。生产任务要单独授予六个资源，给所有节点绑定同一份导出与时间窗。详见[工作流实战](workflows.md)。
+
 ### 手算这笔账
 
 合成场景采用单一 USDC 池，1 手代表 1 个单位。期初空仓且现金 2,000。H101 和 H102 各买一手，各付 1。H103 支付资金费 0.41。H104 卖出一手，实现价差 100，另付 1.05。H105 剩余一手浮盈 200。
