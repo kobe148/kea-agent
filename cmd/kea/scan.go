@@ -7,9 +7,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 
 	"github.com/kobe148/kea-agent/agent"
+	"github.com/kobe148/kea-agent/internal/privatefs"
 	"github.com/kobe148/kea-agent/perp"
 )
 
@@ -33,11 +33,7 @@ func inspectBlocks(ctx context.Context, args []string, stdin io.Reader, out io.W
 		return agent.ErrInput
 	}
 	if *file != "-" {
-		st, err := os.Lstat(*file)
-		if err != nil || !st.Mode().IsRegular() {
-			return perp.ErrFrames
-		}
-		f, err := os.Open(*file)
+		f, err := privatefs.OpenExport(*file)
 		if err != nil {
 			return perp.ErrFrames
 		}

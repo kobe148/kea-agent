@@ -45,6 +45,17 @@ func TestPrivateDirectoryAndFiles(t *testing.T) {
 			t.Error(name, err)
 		}
 	}
+	if err = os.Symlink("token", filepath.Join(dir, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"pipe", "alias"} {
+		if f, err := OpenExport(filepath.Join(dir, name)); !errors.Is(err, agent.ErrPolicy) {
+			if f != nil {
+				_ = f.Close()
+			}
+			t.Error("unsafe CLI export", name, err)
+		}
+	}
 	if err = os.Chmod(dir, 0755); err != nil {
 		t.Fatal(err)
 	}

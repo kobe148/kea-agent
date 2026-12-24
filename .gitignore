@@ -2,6 +2,10 @@
 /var/
 /var-example/
 /var-ui/
+# Operator-selected state paths can also live outside the default directories.
+identities/
+**/workspaces/job-*/
+artifacts/
 __pycache__/
 *.pyc
 .env
@@ -12,7 +16,9 @@ __pycache__/
 *.test
 *.out
 *.local.json
+*.local.json.*
 *.token
+*.token.*
 *.log
 .DS_Store
 .idea/

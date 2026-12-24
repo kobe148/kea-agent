@@ -33,7 +33,19 @@ func initDir(dir string, workflowExamples bool, browserSite string) error {
 	if browserSite != "" && (!browser.ValidHost(browserSite) || browserSite == browser.Lab) {
 		return agent.ErrInput
 	}
-	if err := os.Mkdir(dir, 0700); err != nil {
+	// Resolve the operator-selected parent once. Creation must be of one
+	// new child and must never reuse an existing file, link or directory.
+	dir = filepath.Clean(dir)
+	parent, err := os.OpenRoot(filepath.Dir(dir))
+	if err != nil {
+		return err
+	}
+	defer parent.Close()
+	name := filepath.Base(dir)
+	if !filepath.IsLocal(name) || name == "." {
+		return agent.ErrInput
+	}
+	if err = parent.Mkdir(name, 0700); err != nil {
 		return err
 	}
 	token := rand.Text()
@@ -227,10 +239,7 @@ serving:
 	shutdown, stop := context.WithTimeout(context.Background(), 5*time.Second)
 	defer stop()
 	if closeErr := srv.Shutdown(shutdown); closeErr != nil {
-		srv.Close()
-		if err == nil {
-			err = closeErr
-		}
+		err = errors.Join(err, closeErr, srv.Close())
 	}
 	workers.Wait()
 	if errors.Is(err, http.ErrServerClosed) {

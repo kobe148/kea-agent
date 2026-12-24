@@ -49,27 +49,56 @@ func Executable(info os.FileInfo) bool {
 	return mode.IsRegular() && mode.Perm()&0111 != 0 && mode&(0022|os.ModeSetuid|os.ModeSetgid) == 0
 }
 
-// ReadFile accepts exactly one existing private file. Only the first lookup
-// can indicate an absent optional file. A failed open after lookup is a
-// policy error, so a replacement race cannot switch a service to demo data.
-func ReadFile(root *os.Root, name string, limit int64) ([]byte, error) {
-	if !filepath.IsLocal(name) || filepath.Base(name) != name || limit <= 0 || limit > 1<<30 {
+// OpenExport opens the single file selected by a local CLI operator. A
+// public export need not be private. Server bindings always use ReadFile.
+// Size limits for streamed exports are enforced by the domain parser.
+func OpenExport(path string) (*os.File, error) {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return openRegular(root, filepath.Base(path), false)
+}
+
+// Only the initial lookup may report an absent optional entry. Treat
+// replacement, a dangling link or an open failure as a policy error.
+func openRegular(root *os.Root, name string, private bool) (*os.File, error) {
+	if !filepath.IsLocal(name) || filepath.Base(name) != name {
 		return nil, agent.ErrPolicy
 	}
 	before, err := root.Lstat(name)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	if err != nil || !Regular(before) || before.Size() > limit {
+	if err != nil || !before.Mode().IsRegular() || private && !Regular(before) {
 		return nil, agent.ErrPolicy
 	}
 	f, err := root.OpenFile(name, os.O_RDONLY|readFlags, 0)
 	if err != nil {
 		return nil, agent.ErrPolicy
 	}
+	st, err := f.Stat()
+	if err != nil || !os.SameFile(before, st) || !st.Mode().IsRegular() || private && !Regular(st) {
+		_ = f.Close()
+		return nil, agent.ErrPolicy
+	}
+	return f, nil
+}
+
+// ReadFile also caps bytes read after the size check, even if the file
+// grows concurrently. All callers supply a fixed per-format limit.
+func ReadFile(root *os.Root, name string, limit int64) ([]byte, error) {
+	if limit <= 0 || limit > 1<<30 {
+		return nil, agent.ErrPolicy
+	}
+	f, err := openRegular(root, name, true)
+	if err != nil {
+		return nil, err
+	}
 	defer f.Close()
 	st, err := f.Stat()
-	if err != nil || !Regular(st) || !os.SameFile(before, st) || st.Size() > limit {
+	if err != nil || st.Size() > limit {
 		return nil, agent.ErrPolicy
 	}
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))

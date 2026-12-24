@@ -151,11 +151,7 @@ func selectPerp(file, example string, stdin io.Reader) (perp.Case, string, error
 	// The local operator selects a single file. The HTTP service has a
 	// separate allowlist and never accepts a file name in a request.
 	if file != "-" {
-		st, err := os.Lstat(file)
-		if err != nil || !st.Mode().IsRegular() || st.Size() > perp.MaxBytes {
-			return perp.Case{}, "", perp.ErrFormat
-		}
-		f, err := os.Open(file)
+		f, err := privatefs.OpenExport(file)
 		if err != nil {
 			return perp.Case{}, "", perp.ErrFormat
 		}
