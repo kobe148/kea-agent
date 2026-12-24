@@ -35,7 +35,8 @@ go build -trimpath -o bin/kea ./cmd/kea
 | 用登录中的 Chrome 排查页面性能和布局 | [独立窗口、绿色「Kea 排查」标签组与逐页授权](docs/browser.md) |
 | 搜索技能和核对实际 Token 开销 | [本地索引与 1,000 个技能的对照实验](docs/skills.md) |
 | 从 Git 提取只读快照，或交给指定编程代理复核 | [工作目录、外部 CLI 与离线容器](docs/executors.md) |
-| 让现有 CI 或调度器投递已审核的任务 | [事件、时间窗口和重复投递](docs/triggers.md) |
+| 让现有 CI 或调度器投递已审核的任务 | [单模板凭据、时间窗口和重复投递](docs/triggers.md) |
+| 核对权限、来源、敏感文件和执行边界 | [安全说明](SECURITY.md) · [扫描与回归记录](docs/security.md) |
 | 在命令行、日常控制台和桌面应用之间选择 | [桌面使用指南与选型](docs/desktop.md) |
 
 ## 在命令行查一笔差额
