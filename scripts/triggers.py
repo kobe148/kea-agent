@@ -1,7 +1,9 @@
 """Deliver individual synthetic events to a loopback test instance. No timers are installed."""
 
 from datetime import datetime, timezone
+import hashlib
 import json
+import secrets
 from pathlib import Path
 import subprocess
 import tempfile
@@ -30,19 +32,34 @@ def main():
         config = work / "triggers.local.json"
         config.write_text(json.dumps(rules))
         config.chmod(0o600)
+        # The producer never receives an operator credential. Only the
+        # digest of this synthetic, per-template token is stored in Kea.
+        adapter = secrets.token_urlsafe(32)
+        access = work / "access.local.json"
+        accounts = json.loads(access.read_text())
+        accounts[0]["delivery_tokens"] = [
+            {"trigger": "ci", "token_sha256": hashlib.sha256(adapter.encode()).hexdigest()}
+        ]
+        access.write_text(json.dumps(accounts))
         with server(work, 0) as (proc, url):
             request(url + path, "invalid", event, expected=401)
             request(url + path, reviewer, event, expected=404)
             for payload in [{}, {**event, "actor": "other"}, {**event, "tasks": []},
                             {**event, "question": "untrusted"}, {"event_id": "../bad"}]:
                 request(url + path, owner, payload, expected=400)
-            created = request(url + path, owner, event, expected=201)
+            for route in ["/v1/session", "/v1/workflows", "/v1/approvals", "/v1/metrics"]:
+                request(url + route, adapter, expected=401)
+            request(url + "/v1/runs", adapter, {}, expected=401)
+            request(url + "/v1/triggers/health", adapter, event, expected=401)
+            created = request(url + path, adapter, event, expected=201)
+            request(url + "/v1/workflows/" + created["id"], adapter, expected=401)
             check(set(created) == {"id", "origin", "status"}, "excessive response")
             check(created["origin"] == {"name": "ci", "kind": "event"}, "origin missing")
             proc.kill()
             proc.wait(timeout=5)
         with server(work, 2) as (_, url):
-            retry = request(url + path, owner, event)
+            retry = request(url + path, adapter, event)
+            check(request(url + path, owner, event)["id"] == retry["id"], "different owner scope")
             check(created["id"] == retry["id"], "duplicate after restart")
             link = url + "/v1/workflows/" + created["id"]
             done = wait(link, owner, "done")

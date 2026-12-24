@@ -148,7 +148,7 @@ func (s *Service) submitGraph(ctx context.Context, p Principal, key string, spec
 	var result Workflow
 	created := false
 	err = s.inTx(ctx, func(tx *sql.Tx, d directory) error {
-		if !d.current(p) {
+		if !d.maySubmit(p, source) {
 			return agent.ErrDenied
 		}
 		for _, t := range tasks {
@@ -178,7 +178,12 @@ func (s *Service) submitGraph(ctx context.Context, p Principal, key string, spec
 		default:
 			return err
 		}
-		result, err = s.workflow(ctx, tx, d, p, id)
+		result, err = s.workflowForOwner(ctx, tx, d, p.owner, id)
+		if p.trigger != "" {
+			// An adapter receives an idempotency receipt only. In particular
+			// it cannot recover node IDs, answers or evidence by retrying.
+			result = Workflow{ID: result.ID, Status: result.Status, Origin: result.Origin}
+		}
 		return err
 	})
 	if err != nil {

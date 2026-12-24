@@ -77,7 +77,13 @@ func (s *Service) workflow(ctx context.Context, tx *sql.Tx, d directory, p Princ
 	if !d.current(p) {
 		return Workflow{}, agent.ErrDenied
 	}
-	m, err := loadManifest(ctx, tx, p.owner, id)
+	return s.workflowForOwner(ctx, tx, d, p.owner, id)
+}
+
+// Callers must first validate interactive access or a specific delivery
+// grant in this transaction. Always recheck the stored manifest's scope.
+func (s *Service) workflowForOwner(ctx context.Context, tx *sql.Tx, d directory, owner agent.Owner, id string) (Workflow, error) {
+	m, err := loadManifest(ctx, tx, owner, id)
 	if err != nil {
 		return Workflow{}, err
 	}

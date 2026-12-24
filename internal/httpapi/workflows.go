@@ -76,7 +76,7 @@ func (a api) artifact(w http.ResponseWriter, r *http.Request, p control.Principa
 }
 
 // Deliveries use an event ID or their original scheduled timestamp for
-// idempotency. Only the caller can read the full graph at Location.
+// idempotency. Only an interactive owner can follow Location.
 func (a api) deliver(w http.ResponseWriter, r *http.Request, p control.Principal) error {
 	var in control.Delivery
 	if err := decode(w, r, &in); err != nil {

@@ -25,6 +25,8 @@ type api struct {
 	access            *control.Access
 }
 
+const deliveryRoute = "POST /v1/triggers/{name}"
+
 type endpoint func(http.ResponseWriter, *http.Request, control.Principal) error
 
 func Handler(s *control.Service, access *control.Access) http.Handler {
@@ -36,7 +38,7 @@ func Handler(s *control.Service, access *control.Access) http.Handler {
 	mux.HandleFunc("GET /v1/approvals", a.auth(a.offers))
 	mux.HandleFunc("GET /v1/runs", a.auth(a.runs))
 	mux.HandleFunc("GET /v1/workflows", a.auth(a.workflows))
-	mux.HandleFunc("POST /v1/triggers/{name}", a.auth(a.deliver))
+	mux.HandleFunc(deliveryRoute, a.auth(a.deliver))
 	mux.HandleFunc("POST /v1/workflows", a.auth(a.submitWorkflow))
 	mux.HandleFunc("GET /v1/workflows/{id}", a.auth(a.workflow))
 	mux.HandleFunc("GET /v1/workflows/{id}/artifact", a.auth(a.artifact))
@@ -62,7 +64,14 @@ func (a api) auth(next endpoint) http.HandlerFunc {
 			unauthorized(w)
 			return
 		}
-		p, err := a.access.Authenticate(strings.TrimPrefix(values[0], "Bearer "))
+		token := strings.TrimPrefix(values[0], "Bearer ")
+		var p control.Principal
+		var err error
+		if r.Pattern == deliveryRoute {
+			p, err = a.access.AuthenticateDelivery(token, r.PathValue("name"))
+		} else {
+			p, err = a.access.Authenticate(token)
+		}
 		if err != nil {
 			unauthorized(w)
 			return
