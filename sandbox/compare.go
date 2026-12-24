@@ -56,10 +56,16 @@ func sections(b []byte) bool {
 			return false
 		}
 		n, k := binary.Uvarint(b[1:])
-		if k <= 0 || k > 5 || n > uint64(len(b)-k-1) {
+		if k <= 0 || k > 5 {
 			return false
 		}
-		b = b[1+k+int(n):]
+		// Consume the decoded header first. Compare unsigned lengths and
+		// slice directly only after proving that the body fits.
+		b = b[1+k:]
+		if n > uint64(len(b)) {
+			return false
+		}
+		b = b[n:]
 	}
 	return true
 }
@@ -90,14 +96,14 @@ func run(ctx context.Context, b []byte, a, c int64) (int32, error) {
 	if err != nil {
 		return 0, ErrModule
 	}
-	out, err := module.ExportedFunction("compare").Call(ctx, uint64(a), uint64(c))
+	out, err := module.ExportedFunction("compare").Call(ctx, api.EncodeI64(a), api.EncodeI64(c))
 	if ctx.Err() != nil {
 		return 0, ctx.Err()
 	}
 	if err != nil || len(out) != 1 {
 		return 0, ErrModule
 	}
-	value := int32(out[0])
+	value := api.DecodeI32(out[0])
 	if value < -1 || value > 1 {
 		return 0, ErrModule
 	}
