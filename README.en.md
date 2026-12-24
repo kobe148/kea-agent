@@ -59,7 +59,7 @@ Open the [local console](http://127.0.0.1:8090/) and select `var-ui/owner.token`
 - [Chrome](docs/browser.md) opens a dedicated window with a green **Kea 排查** tab group. Install the unpacked extension and explicitly authorize a single document in the active Chrome profile. Each action requires confirmation.
 - [Skill discovery](docs/skills.md) runs locally. Use `./bin/kea skills -show browser` to inspect one manifest. The planner gets only the selected role and allowed actions with bounded context.
 - [External reviews](docs/executors.md) are off by default. An operator can authorize one pinned Go file for one trusted CLI. This can send source to a provider and incur charges. Offline container checks run separately.
-- [Triggers](docs/triggers.md) accept a single event ID or scheduled UTC timestamp for an operator-defined workflow. An optional delivery credential is scoped to one template and a minimal receipt. Scheduling remains external.
+- [Triggers](docs/triggers.md) accept a single event ID or scheduled UTC timestamp for an operator-defined workflow. An optional delivery credential is scoped to one template and a minimal receipt. Scheduling remains external. See [six finite bot cost comparisons](docs/bots.md) for measured routing usage.
 - Read the [security policy](SECURITY.md) and [review notes](docs/security.md) before enabling external tools. `make security` checks committed source and local Git history.
 
 ## Read-only perpetuals investigations
