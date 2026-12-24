@@ -42,6 +42,17 @@ func TestSnapshotReadsOnlyThePinnedRegularBlob(t *testing.T) {
 	git("add", "--", "review.go", "link.go")
 	git("-c", "user.name=fixture", "-c", "user.email=fixture@local", "commit", "-qm", "test snapshot")
 	commit := git("rev-parse", "HEAD")
+	// A project-local tool must never intercept the snapshot subprocess.
+	shadow := t.TempDir()
+	if err := os.WriteFile(filepath.Join(shadow, "git"), []byte("#!/bin/sh\nexit 3\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	originalGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := git("rev-parse", "HEAD:review.go")
+	t.Setenv("PATH", shadow+string(os.PathListSeparator)+filepath.Dir(originalGit))
 	local := []byte("package demo\n// private draft\n")
 	if err := os.WriteFile(path, local, 0600); err != nil {
 		t.Fatal(err)
@@ -49,7 +60,7 @@ func TestSnapshotReadsOnlyThePinnedRegularBlob(t *testing.T) {
 	stage := func(id, path, name string) error {
 		return snapshot(t.Context(), []string{"-repo", repo, "-commit", id, "-path", path, "-name", name, "-dir", dir}, func(v any) error {
 			result := v.(map[string]any)
-			if result["blob"] != git("rev-parse", "HEAD:review.go") || result["commit"] != commit || result["bytes"] != len(original) {
+			if result["blob"] != expected || result["commit"] != commit || result["bytes"] != len(original) {
 				t.Fatal(result)
 			}
 			return nil

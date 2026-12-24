@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kobe148/kea-agent/agent"
+	"github.com/kobe148/kea-agent/internal/privatefs"
 )
 
 var objectID = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
@@ -58,12 +59,32 @@ func Snapshot(ctx context.Context, repo, commit, path string, limit int) ([]byte
 	return content, blob, nil
 }
 
+// Git is resolved before a child environment takes effect. Restrict
+// lookup to trusted installation paths, even if the parent shell adds
+// a checkout or a temporary tools directory to the front of PATH.
+func gitBinary() string {
+	for _, path := range []string{"/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git", "/bin/git"} {
+		real, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			continue
+		}
+		if st, err := os.Lstat(real); err == nil && privatefs.Executable(st) {
+			return real
+		}
+	}
+	return ""
+}
+
 // No repository command ever runs inside an HTTP handler. All arguments are
 // literal, fixed by this helper or validated above. A size check before
 // cat-file prevents materializing a huge blob. Limit the pipe as well.
 func gitObject(ctx context.Context, repo string, maxBytes int, operation ...string) ([]byte, error) {
 	args := []string{"--no-lazy-fetch", "--no-optional-locks", "--no-replace-objects", "--literal-pathspecs", "-C", repo}
-	cmd := exec.CommandContext(ctx, "git", append(args, operation...)...)
+	path := gitBinary()
+	if path == "" {
+		return nil, agent.ErrUnavailable
+	}
+	cmd := exec.CommandContext(ctx, path, append(args, operation...)...)
 	cmd.Env = []string{"PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "GIT_CONFIG_GLOBAL=" + os.DevNull,
 		"GIT_CONFIG_SYSTEM=" + os.DevNull, "GIT_ALLOW_PROTOCOL=", "GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=1"}
 	stdout, err := cmd.StdoutPipe()

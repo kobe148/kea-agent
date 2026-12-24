@@ -38,6 +38,17 @@ func Regular(info os.FileInfo) bool {
 	return info != nil && info.Mode().IsRegular() && info.Mode().Perm()&0077 == 0 && singleLink(info)
 }
 
+// Executable checks a resolved filename, not its install provenance.
+// Only use in operator-controlled install locations. Reject set-ID files
+// and binaries that another user or group could modify.
+func Executable(info os.FileInfo) bool {
+	if info == nil {
+		return false
+	}
+	mode := info.Mode()
+	return mode.IsRegular() && mode.Perm()&0111 != 0 && mode&(0022|os.ModeSetuid|os.ModeSetgid) == 0
+}
+
 // ReadFile accepts exactly one existing private file. Only the first lookup
 // can indicate an absent optional file. A failed open after lookup is a
 // policy error, so a replacement race cannot switch a service to demo data.

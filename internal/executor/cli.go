@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kobe148/kea-agent/agent"
+	"github.com/kobe148/kea-agent/internal/privatefs"
 )
 
 const (
@@ -57,8 +58,39 @@ type CLI struct {
 	path     string
 	info     os.FileInfo
 	auth     string
+	home     os.FileInfo
 	key      string
 	revision string
+}
+
+// Check the managed identities/<tenant>/<ref> components on every
+// launch. Credential refresh may replace auth.json inside that home,
+// but a running service must never switch to a different home.
+func identityDir(home string) (os.FileInfo, error) {
+	if !filepath.IsAbs(home) || filepath.Clean(home) != home {
+		return nil, agent.ErrPolicy
+	}
+	tenant := filepath.Dir(home)
+	base := filepath.Dir(tenant)
+	if filepath.Base(base) != "identities" {
+		return nil, agent.ErrPolicy
+	}
+	for _, p := range []string{base, tenant} {
+		st, err := os.Lstat(p)
+		if err != nil || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
+			return nil, agent.ErrPolicy
+		}
+	}
+	root, err := privatefs.OpenDir(home)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	auth, err := root.Lstat("auth.json")
+	if err != nil || !privatefs.Regular(auth) {
+		return nil, agent.ErrPolicy
+	}
+	return root.Stat(".")
 }
 
 // NewCLI binds credentials once during startup. For Codex, auth may be an
@@ -70,13 +102,14 @@ func NewCLI(kind, path, key, auth string) (*CLI, error) {
 		len(key) > 4096 || key != "" && strings.TrimSpace(key) == "" {
 		return nil, agent.ErrPolicy
 	}
+	var home os.FileInfo
 	if auth != "" {
-		st, err := os.Lstat(auth)
-		if kind != "codex" || !filepath.IsAbs(auth) || err != nil || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
+		if kind != "codex" {
 			return nil, agent.ErrPolicy
 		}
-		st, err = os.Lstat(filepath.Join(auth, "auth.json"))
-		if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 {
+		var err error
+		home, err = identityDir(auth)
+		if err != nil {
 			return nil, agent.ErrPolicy
 		}
 	}
@@ -84,15 +117,15 @@ func NewCLI(kind, path, key, auth string) (*CLI, error) {
 	if err != nil {
 		return nil, agent.ErrPolicy
 	}
-	st, err := os.Stat(real)
-	if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0111 == 0 || st.Mode().Perm()&0002 != 0 {
+	st, err := os.Lstat(real)
+	if err != nil || !privatefs.Executable(st) {
 		return nil, agent.ErrPolicy
 	}
 	// Pin the binary identity and protocol, excluding secret values. Rotation
 	// of an API key alone must not change an already submitted task.
 	fingerprint := strings.Join([]string{kind, real, auth, strconv.FormatInt(st.Size(), 10), strconv.FormatInt(st.ModTime().UnixNano(), 10), schema, instruction}, "\x00")
 	sum := sha256.Sum256([]byte(fingerprint))
-	return &CLI{kind: kind, path: real, info: st, key: key, auth: auth, revision: hex.EncodeToString(sum[:])}, nil
+	return &CLI{kind: kind, path: real, info: st, key: key, auth: auth, home: home, revision: hex.EncodeToString(sum[:])}, nil
 }
 
 func (c *CLI) Revision() string { return c.revision }
@@ -159,12 +192,12 @@ func (c *CLI) command(ctx context.Context, dir string) (*exec.Cmd, error) {
 	var args []string
 	switch c.kind {
 	case "codex":
-		f, err := os.OpenFile(filepath.Join(dir, "verdict.schema.json"), os.O_EXCL|os.O_CREATE|os.O_WRONLY, 0600)
+		root, err := privatefs.OpenDir(dir)
 		if err != nil {
-			return nil, agent.ErrUnavailable
+			return nil, err
 		}
-		_, err = io.WriteString(f, schema)
-		if closeErr := f.Close(); err != nil || closeErr != nil {
+		defer root.Close()
+		if err = privatefs.Create(root, "verdict.schema.json", []byte(schema)); err != nil {
 			return nil, agent.ErrUnavailable
 		}
 		home := c.auth
@@ -201,8 +234,14 @@ func (c *CLI) Start(ctx context.Context, dir string, source []byte) (Session, er
 	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
 		return nil, agent.ErrPolicy
 	}
-	current, err := os.Stat(c.path)
-	if err != nil || !os.SameFile(c.info, current) || c.info.Size() != current.Size() || !current.ModTime().Equal(c.info.ModTime()) {
+	if c.auth != "" {
+		home, err := identityDir(c.auth)
+		if err != nil || !os.SameFile(c.home, home) {
+			return nil, agent.ErrChanged
+		}
+	}
+	current, err := os.Lstat(c.path)
+	if err != nil || !privatefs.Executable(current) || !os.SameFile(c.info, current) || c.info.Size() != current.Size() || !current.ModTime().Equal(c.info.ModTime()) {
 		return nil, agent.ErrChanged
 	}
 	if err := ctx.Err(); err != nil {

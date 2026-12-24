@@ -59,11 +59,13 @@ python3 -B scripts/executors.py ./bin/kea
 {"skill":"agent_review","ref":"review-01"}
 ```
 
+快照工具按顺序在 `/opt/homebrew/bin`、`/usr/local/bin`、`/usr/bin`、`/bin` 查找 Git，不读取工程的 PATH。确保安装路径受控且选中的 Git 支持 `--no-lazy-fetch`。自定义安装位置需先适配。
+
 [调用实现](../internal/executor/cli.go) 用固定参数启动，不执行 shell 拼接。曾对照 Codex CLI 0.179.0 和 Claude Code 2.1.332 的本机帮助。Codex 使用临时会话、只读沙箱和固定输出模式，关闭 shell 等能力。Claude Code 使用非交互模式、空工具列表、禁用会话持久化，传递一次调用 0.15 美元的 CLI 预算参数。升级前请检查 [Codex 非交互运行](https://learn.chatgpt.com/docs/non-interactive-mode) 与 [Claude Code 非交互运行](https://code.claude.com/docs/en/headless)，在隔离环境验证参数实际生效。CLI 标志与 Kea 预算都不能替代供应商侧的消费上限。
 
 ## 三、核对执行、异常与恢复
 
-- 每次创建独立 `workspaces/job-<run_id>`，以该目录作为工作目录、HOME 和临时目录。运行时校验可执行文件的路径、文件身份、大小和修改时间。该检查无法代替签名验证或受控部署。
+- 每次创建独立 `workspaces/job-<run_id>`，以该目录作为工作目录、HOME 和临时目录。运行前复核专用身份目录、凭据权限、可执行文件的身份、修改时间和大小。拒绝组或其他用户可写的程序和 set-ID 程序。`identities`、租户和绑定目录都需 0700，`auth.json` 需 0600。身份目录被替换后需重新确认并重启。该检查无法代替签名验证或受控部署。
 - 源码以 JSON 字符串经标准输入传递。标准错误丢弃，标准输出最多 8 KiB，只接受一个严格 JSON 对象。`clear/none` 记为 `advisory_clear`，仅表示代理没有报告问题。`review` 只允许并发、资源、错误处理、校验或其他固定类别。`unknown/uncertain`、超时或结构错误均转人工。评论中的指令或模型误判仍需人工和自动化测试复核。
 - `timeout_ms` 允许 1,000 到 90,000。外部步骤租约最多 95 秒，仍受任务总期限约束。进程组在超时或取消时收到停止信号。只有观察到进程退出并成功回收工作区，才接收成功回执。查看 `process.state` 和 `process.workspace`，不能用任务已取消推断进程已退出。
 - 默认全库 2 个、单租户 1 个外部进程名额，可通过 `limits.local.json` 的 `processes` 与 `tenant_processes` 收紧。一次委托默认预留 9 单位。`usage.unpriced_delegations` 单列尝试，无法由它推出 Token 数、费用或供应商是否真正收到请求。

@@ -10,6 +10,7 @@ import (
 	"regexp"
 
 	"github.com/kobe148/kea-agent/agent"
+	"github.com/kobe148/kea-agent/internal/privatefs"
 )
 
 var runID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -30,22 +31,18 @@ func Acquire(base, id string) (*Lease, error) {
 	if err := os.Mkdir(base, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return nil, agent.ErrUnavailable
 	}
-	st, err := os.Lstat(base)
-	if err != nil || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
-		return nil, agent.ErrPolicy
-	}
-	root, err := os.OpenRoot(base)
+	root, err := privatefs.OpenDir(base)
 	if err != nil {
-		return nil, agent.ErrUnavailable
+		return nil, err
 	}
 	name := "job-" + id
 	if err = root.Mkdir(name, 0700); err != nil {
-		root.Close()
+		_ = root.Close()
 		return nil, agent.ErrUnavailable
 	}
 	info, err := root.Lstat(name)
 	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
-		root.Close()
+		_ = root.Close()
 		return nil, agent.ErrPolicy
 	}
 	return &Lease{parent: root, dir: filepath.Join(base, name), name: name, info: info}, nil

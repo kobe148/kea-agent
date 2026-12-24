@@ -14,6 +14,7 @@ import (
 
 	"github.com/kobe148/kea-agent/agent"
 	"github.com/kobe148/kea-agent/internal/executor"
+	"github.com/kobe148/kea-agent/internal/privatefs"
 	"github.com/kobe148/kea-agent/internal/workspace"
 )
 
@@ -46,30 +47,21 @@ func snapshot(ctx context.Context, args []string, write func(any) error) error {
 	if _, err = parser.ParseFile(token.NewFileSet(), *name, data, parser.SkipObjectResolution); err != nil {
 		return agent.ErrInput
 	}
-	st, err := os.Lstat(*dir)
-	if err != nil || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
-		return agent.ErrPolicy
-	}
-	folder := filepath.Join(*dir, "artifacts")
-	if err := os.Mkdir(folder, 0700); err != nil && !errors.Is(err, os.ErrExist) {
-		return agent.ErrPolicy
-	}
-	st, err = os.Lstat(folder)
-	if err != nil || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
-		return agent.ErrPolicy
-	}
-	root, err := os.OpenRoot(folder)
+	parent, err := privatefs.OpenDir(*dir)
 	if err != nil {
+		return err
+	}
+	defer parent.Close()
+	if err = parent.Mkdir("artifacts", 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return agent.ErrPolicy
+	}
+	root, err := privatefs.OpenDir(filepath.Join(*dir, "artifacts"))
+	if err != nil {
+		return err
 	}
 	defer root.Close()
-	out, err := root.OpenFile(*name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
+	if err = privatefs.Create(root, *name, data); err != nil {
 		return errors.New("cannot create artifact, select a new name in a private directory")
-	}
-	_, err = out.Write(data)
-	if closeErr := out.Close(); err != nil || closeErr != nil {
-		return agent.ErrUnavailable
 	}
 	sum := sha256.Sum256(data)
 	return write(map[string]any{"commit": *commit, "blob": blob, "name": *name, "bytes": len(data), "sha256": hex.EncodeToString(sum[:])})
