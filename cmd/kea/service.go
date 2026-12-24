@@ -24,6 +24,7 @@ import (
 	"github.com/kobe148/kea-agent/internal/browser"
 	"github.com/kobe148/kea-agent/internal/control"
 	"github.com/kobe148/kea-agent/internal/httpapi"
+	"github.com/kobe148/kea-agent/internal/privatefs"
 )
 
 const accessName = "access.local.json"
@@ -70,13 +71,18 @@ func initDir(dir string, workflowExamples bool, browserSite string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, accessName), b, 0600); err != nil {
+	root, err := privatefs.OpenDir(dir)
+	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "owner.token"), []byte(token+"\n"), 0600); err != nil {
+	defer root.Close()
+	if err = privatefs.Create(root, accessName, b); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "reviewer.token"), []byte(reviewToken+"\n"), 0600); err != nil {
+	if err = privatefs.Create(root, "owner.token", []byte(token+"\n")); err != nil {
+		return err
+	}
+	if err = privatefs.Create(root, "reviewer.token", []byte(reviewToken+"\n")); err != nil {
 		return err
 	}
 	fmt.Printf("initialized %s (private access file, owner.token and reviewer.token)\n", dir)
@@ -85,17 +91,16 @@ func initDir(dir string, workflowExamples bool, browserSite string) error {
 
 // readPrivate accepts a single bounded JSON document from the operator.
 func readPrivate(path string, v any) error {
-	f, err := os.Open(path)
+	root, err := privatefs.OpenDir(filepath.Dir(path))
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 || st.Size() > 1<<20 {
-		return agent.ErrPolicy
+	defer root.Close()
+	b, err := privatefs.ReadFile(root, filepath.Base(path), 1<<20)
+	if err != nil {
+		return err
 	}
-	b, err := io.ReadAll(io.LimitReader(f, (1<<20)+1))
-	if err != nil || len(b) > 1<<20 || !presentValues(b) || json.Unmarshal(b, v, json.RejectUnknownMembers(true)) != nil {
+	if !presentValues(b) || json.Unmarshal(b, v, json.RejectUnknownMembers(true)) != nil {
 		return agent.ErrPolicy
 	}
 	return nil
@@ -152,10 +157,7 @@ func service(ctx context.Context, args []string) error {
 	if args[0] == "init" {
 		return initDir(*dir, workflowExamples, browserSite)
 	}
-	st, err := os.Stat(*dir)
-	if err != nil || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
-		return errors.New("use kea init with a new private directory")
-	}
+	*dir = filepath.Clean(*dir)
 	access := new(control.Access)
 	if err := loadAccess(*dir, access); err != nil {
 		return err

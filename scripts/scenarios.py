@@ -19,6 +19,8 @@ def configure(directory):
     )
     (artifacts / "tests.ndjson").write_bytes(report.stdout)
     (artifacts / "review.go").write_bytes(Path("agent/registry.go").read_bytes())
+    for name in ("tests.ndjson", "review.go"):
+        (artifacts / name).chmod(0o600)
     config = directory / "runtime.local.json"
     config.write_text(json.dumps({
         "reports": [{"tenant": "demo", "ref": "build-ok", "name": "tests.ndjson",

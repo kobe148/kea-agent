@@ -15,6 +15,7 @@ import (
 	"github.com/kobe148/kea-agent/agent"
 	"github.com/kobe148/kea-agent/internal/browser"
 	"github.com/kobe148/kea-agent/internal/orchestration"
+	"github.com/kobe148/kea-agent/internal/privatefs"
 	_ "modernc.org/sqlite" // Pure Go driver, registered as "sqlite".
 )
 
@@ -65,6 +66,36 @@ CREATE TABLE IF NOT EXISTS events(
 ) WITHOUT ROWID;
 `
 
+// prepareDB validates the fixed names used by SQLite before the first
+// driver call. SQLite reopens these by path. The directory and its parents
+// must remain under the operator's exclusive control for the whole run.
+func prepareDB(path string) error {
+	root, err := privatefs.OpenDir(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	name := filepath.Base(path)
+	for _, suffix := range []string{"-journal", "-wal", "-shm", ""} {
+		st, err := root.Lstat(name + suffix)
+		if errors.Is(err, os.ErrNotExist) {
+			if suffix != "" {
+				continue
+			}
+			// Another server may win the first-open race. Validate its file
+			// just like an existing database without ever truncating it.
+			if err = privatefs.Create(root, name, nil); err != nil && !errors.Is(err, os.ErrExist) {
+				return err
+			}
+			st, err = root.Lstat(name)
+		}
+		if err != nil || !privatefs.Regular(st) {
+			return agent.ErrPolicy
+		}
+	}
+	return nil
+}
+
 // Open creates a private database in an operator-controlled directory.
 // Escape the path as a URI so a filename cannot inject SQLite pragmas.
 func Open(ctx context.Context, path string, a *Access, e agent.Engine) (*Service, error) {
@@ -84,19 +115,8 @@ func OpenWithLimits(ctx context.Context, path string, a *Access, e agent.Engine,
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
-	if err != nil {
+	if err = prepareDB(path); err != nil {
 		return nil, err
-	}
-	st, err := f.Stat()
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return nil, err
-	}
-	if !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 {
-		return nil, errors.New("database must be a private regular file")
 	}
 	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "_busy_timeout=3000&_journal_mode=WAL&_synchronous=FULL&_foreign_keys=1&_txlock=immediate"}
 	db, err := sql.Open("sqlite", u.String())

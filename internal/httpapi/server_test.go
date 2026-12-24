@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -36,7 +37,11 @@ func newSite(t *testing.T) *site {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := control.Open(t.Context(), filepath.Join(t.TempDir(), "state.sqlite"), a, agent.Engine{Registry: r})
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	s, err := control.Open(t.Context(), filepath.Join(dir, "state.sqlite"), a, agent.Engine{Registry: r})
 	if err != nil {
 		t.Fatal(err)
 	}

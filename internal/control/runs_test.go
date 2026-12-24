@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -37,7 +38,11 @@ func newLab(t *testing.T, read skills.Reader) *lab {
 
 func withRegistry(t *testing.T, r *agent.Registry, grants []Resource) *lab {
 	t.Helper()
-	l := &lab{a: &Access{}, token: rand.Text(), path: filepath.Join(t.TempDir(), "state.sqlite")}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	l := &lab{a: &Access{}, token: rand.Text(), path: filepath.Join(dir, "state.sqlite")}
 	l.account = Account{Owner: agent.Owner{Tenant: "demo", Actor: "owner"}, TokenHash: TokenHash(l.token), Read: grants}
 	if err := l.a.Replace([]Account{l.account}); err != nil {
 		t.Fatal(err)

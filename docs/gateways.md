@@ -120,8 +120,9 @@ python3 -B scripts/local-model.py ./bin/kea "$LLAMA_SERVER" "$MODEL_GGUF"
 
 ```sh
 mkdir -m 700 var/artifacts
-cp agent/registry.go var/artifacts/review.go
-go test -count=1 -json ./agent > var/artifacts/tests.ndjson
+install -m 600 agent/registry.go var/artifacts/review.go
+(umask 077 && go test -count=1 -json ./agent > var/artifacts/tests.ndjson)
+chmod 600 var/artifacts/tests.ndjson
 ```
 
 将下列键写入私有配置文件，按需与其他键合并。`scripts/scenarios.py` 会在新的临时目录中完整演示这一过程。

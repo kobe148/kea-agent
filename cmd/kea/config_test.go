@@ -52,6 +52,9 @@ func TestConfiguredProviderUsesHTTPThenFallback(t *testing.T) {
 
 func writeConfig(t *testing.T, dir string, v any) {
 	t.Helper()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
 	raw, err := json.Marshal(v)
 	if err != nil {
 		t.Fatal(err)
@@ -86,6 +89,9 @@ func TestOfflineEvaluation(t *testing.T) {
 
 func TestNullConfigurationDoesNotActivateExampleData(t *testing.T) {
 	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
 	for _, raw := range []string{"null", `{"redis":null}`, `{"models":[null]}`, `{"reports":[],"code":null}`} {
 		if err := os.WriteFile(filepath.Join(dir, "runtime.local.json"), []byte(raw), 0600); err != nil {
 			t.Fatal(err)

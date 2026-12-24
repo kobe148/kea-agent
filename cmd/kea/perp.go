@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/kobe148/kea-agent/agent"
+	"github.com/kobe148/kea-agent/internal/privatefs"
 	"github.com/kobe148/kea-agent/perp"
 	"github.com/kobe148/kea-agent/skills"
 )
@@ -251,12 +252,7 @@ func loadPerp(dir string, bindings []FileBinding) ([]perp.Case, error) {
 	if len(bindings) > 32 {
 		return nil, agent.ErrLimit
 	}
-	path := filepath.Join(dir, "artifacts")
-	st, err := os.Lstat(path)
-	if err != nil || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
-		return nil, agent.ErrPolicy
-	}
-	root, err := os.OpenRoot(path)
+	root, err := privatefs.OpenDir(filepath.Join(dir, "artifacts"))
 	if err != nil {
 		return nil, agent.ErrPolicy
 	}
@@ -276,20 +272,11 @@ func readBinding(root *os.Root, b FileBinding) (perp.Case, error) {
 	if filepath.Base(b.Name) != b.Name || !strings.HasSuffix(b.Name, ".json") || b.Packages != nil {
 		return perp.Case{}, agent.ErrPolicy
 	}
-	before, err := root.Lstat(b.Name)
-	if err != nil || !before.Mode().IsRegular() {
-		return perp.Case{}, agent.ErrPolicy
-	}
-	f, err := root.Open(b.Name)
+	data, err := privatefs.ReadFile(root, b.Name, perp.MaxBytes)
 	if err != nil {
 		return perp.Case{}, agent.ErrPolicy
 	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil || !os.SameFile(before, st) || !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 || st.Size() > perp.MaxBytes {
-		return perp.Case{}, agent.ErrPolicy
-	}
-	item, err := readPerp(f)
+	item, err := perp.Parse(data)
 	if err != nil {
 		return perp.Case{}, err
 	}

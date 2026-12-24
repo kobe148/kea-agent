@@ -3,7 +3,6 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/kobe148/kea-agent/agent"
 	"github.com/kobe148/kea-agent/internal/executor"
+	"github.com/kobe148/kea-agent/internal/privatefs"
 	"github.com/kobe148/kea-agent/skills"
 )
 
@@ -76,32 +76,17 @@ func reviewBundle(dir string, config []ReviewBinding) (skills.Bundle, error) {
 // Read only an explicit private regular file. Resolve the filename relative
 // to the opened directory and check the inode again after opening it.
 func reviewSource(base string, spec ReviewBinding) ([]byte, error) {
-	path := filepath.Join(base, "artifacts")
-	st, err := os.Lstat(path)
-	if err != nil || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
-		return nil, agent.ErrPolicy
-	}
-	root, err := os.OpenRoot(path)
+	root, err := privatefs.OpenDir(filepath.Join(base, "artifacts"))
 	if err != nil {
 		return nil, agent.ErrPolicy
 	}
 	defer root.Close()
-	st, err = root.Lstat(spec.Name)
-	if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 || st.Size() > executor.MaxSource {
-		return nil, agent.ErrPolicy
-	}
-	f, err := root.Open(spec.Name)
+	data, err := privatefs.ReadFile(root, spec.Name, executor.MaxSource)
 	if err != nil {
 		return nil, agent.ErrPolicy
 	}
-	defer f.Close()
-	after, err := f.Stat()
-	if err != nil || !os.SameFile(st, after) {
-		return nil, agent.ErrPolicy
-	}
-	data, err := io.ReadAll(io.LimitReader(f, executor.MaxSource+1))
 	sum := sha256.Sum256(data)
-	if err != nil || len(data) > executor.MaxSource || hex.EncodeToString(sum[:]) != spec.SHA256 {
+	if hex.EncodeToString(sum[:]) != spec.SHA256 {
 		return nil, agent.ErrPolicy
 	}
 	return data, nil
