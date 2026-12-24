@@ -72,9 +72,10 @@ make build
 ## 可执行动作与边界
 
 - 1 到 6 步，第一步固定 `inspect`。支持 `count`、`sample`、`focus`、`click`。后两者要求目标唯一。选择器仅支持单个 ID、类、少数元素、role 和 data-testid，见[服务端契约](../internal/browser/browser.go)与[隔离环境探针](../extensions/chrome/probe.js)。
-- 点击要求 `button` 或 `[role=tab]`、白名单内的可见精确文案、未遮挡且不属于表单。必须在侧栏再次确认。网站能给任何控件绑定副作用，文案和 DOM 过滤无法证明操作只读。不确信就停止。服务端不自动重试点击。
+- 点击目标仅限显式 `type="button"` 的按钮或 `div/span/li` 实现的 `role="tab"`。必须文案精确、可见、未被遮挡且不属于表单、标签、链接、弹出层命令等控件。授权和执行分别要求侧栏收到用户输入，脚本调用 `.click()` 无效。网站能给任何控件绑定副作用，文案和 DOM 过滤无法证明操作只读。不确信就停止。服务端不自动重试点击。
 - 任务没有网页文本、输入框内容、Cookie、请求 URL、响应体、截图、剪贴板读取或任意脚本执行接口。控制台可将配对码写入剪贴板。服务端保存授权主机名、动作中的临时目标和有界数字回执。任务完成时临时计划从当前行移除，原始页面内容不交给模型。数据库、备份、剪贴板仍按敏感资料治理。
 - 页面回执来自客户端。服务端校验步骤及数值约束，无法证明浏览器一定真实执行过。成功不能替代审批或后台核验。工作流依赖只表达先后与分支控制。
+- [侧栏协议](../extensions/chrome/protocol.mjs)会核对站点、步骤顺序、指令白名单、授权期限和一次性凭证。只接收本机 Kea 返回的有长度、未压缩、最多 4 KiB 的 JSON 响应。安装升级后在 `chrome://extensions` 重新加载扩展，重新发起配对。
 - Chrome 扩展使用 [activeTab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab)、scripting、[sidePanel](https://developer.chrome.com/docs/extensions/reference/api/sidePanel)、[tabGroups](https://developer.chrome.com/docs/extensions/reference/api/tabGroups) 和 storage。仅配置回环主机 `http://127.0.0.1/*`。该主机权限涵盖所有本地端口，信任这台机器上的本地服务是使用前提。没有全站权限、cookies、debugger 或 tabs 权限。停止会清除 Kea 的执行会话，Chrome 自身对同源 activeTab 的临时权限由浏览器管理。
 - 只有顶层本机控制台的真实按钮点击会触发[新建普通窗口](https://developer.chrome.com/docs/extensions/reference/api/windows)。企业禁用扩展、无痕模式、浏览器内置页、跨源 iframe 和办公网代理限制需要按实际环境处理，不会自动绕过。
 
@@ -103,4 +104,4 @@ export PLAYWRIGHT_BROWSERS_PATH="$tools_dir/browsers"
 NODE_PATH="$tools_dir/node_modules" make chrome
 ```
 
-[浏览器测试](../scripts/chrome.cjs) 覆盖独立普通窗口、绿色分组、侧栏、合成会话继承、确认点击后定位、资源缓冲受限时仍捕获 404、显式停止、Esc、换标签、刷新、采样中止和未授权站点。另外覆盖配对到期时清除角标，以及用户确认后目标被遮挡、出现同名控件、按钮关联外部表单时拒绝点击。测试只在本机演练页完成授权，并验证合成 HTTPS 站点仍无读取权限。真实用户个人资料、企业 SSO 和真实页面的手动授权需要单独验收。
+[浏览器测试](../scripts/chrome.cjs) 覆盖独立普通窗口、绿色分组、侧栏、合成会话继承、确认点击后定位、资源缓冲受限时仍捕获 404、显式停止、Esc、换标签、刷新、采样中止和未授权站点。另外覆盖配对到期时清除角标，以及用户确认后目标被遮挡、出现同名控件、按钮关联外部表单、嵌在标签内或变成命令按钮时拒绝点击。测试只在本机演练页完成授权，并验证合成 HTTPS 站点仍无读取权限。真实用户个人资料、企业 SSO 和真实页面的手动授权需要单独验收。

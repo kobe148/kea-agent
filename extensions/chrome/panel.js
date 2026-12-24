@@ -1,5 +1,7 @@
 import { bindDocument, probe, releaseDocument } from "./probe.js";
 
+import { validReply } from "./protocol.mjs";
+
 const $ = (id) => document.getElementById(id);
 const actions = {
   inspect: "页面与请求概况",
@@ -137,7 +139,13 @@ async function send(session, op, body) {
     signal: AbortSignal.any([session.abort.signal, AbortSignal.timeout(7000)]),
   });
   if (!res.ok) throw Error("配对失效、权限不足或任务状态已变化，请回控制台核对。");
-  return res.json();
+  // Kea sends one small, uncompressed JSON receipt with a known length.
+  const size = Number(res.headers.get("content-length"));
+  if (!Number.isInteger(size) || size < 1 || size > 4096 || res.headers.has("content-encoding") ||
+      res.headers.get("content-type") !== "application/json") throw Error("响应格式无效。");
+  const result = await res.json();
+  if (!validReply(session, op, result, body.observation)) throw Error("步骤、站点或授权期限不匹配。");
+  return result;
 }
 function invalidate(s) {
   if (!s?.connected) return;
@@ -216,8 +224,8 @@ function report(o) {
   }
   $("results").prepend(box);
 }
-$("allow").onclick = async () => {
-  if (starting || current) return;
+$("allow").onclick = async (event) => {
+  if (!event.isTrusted || document.hidden || starting || current) return;
   starting = true;
   $("allow").disabled = true;
   fail("");
@@ -235,6 +243,7 @@ $("allow").onclick = async () => {
       tab: tab.id,
       window: tab.windowId,
       origin,
+      site: lab ? "local-tab" : url.hostname,
       nonce: crypto.randomUUID(),
       token: match[2],
       abort: new AbortController(),
@@ -252,9 +261,11 @@ $("allow").onclick = async () => {
     if (current !== s) return;
     if (!doc?.result || !doc.documentId) throw Error("未能绑定当前可见文档。");
     s.target = { tabId: s.tab, documentIds: [doc.documentId] };
-    const handshake = await send(s, "connect", { site: lab ? "local-tab" : url.hostname });
+    const handshake = await send(s, "connect", { site: s.site });
     if (current !== s) return;
     s.token = handshake.secret;
+    s.count = handshake.count;
+    s.deadline = handshake.deadline_ms;
     s.connected = true;
     clearTimeout(pairTimer);
     $("info").textContent =
@@ -274,18 +285,18 @@ $("allow").onclick = async () => {
   }
 };
 
-$("execute").onclick = async () => {
+$("execute").onclick = async (event) => {
+  if (!event.isTrusted || document.hidden) return;
   const s = current;
   if (!s || !s.next || $("execute").disabled) return;
   $("execute").disabled = true;
   try {
-    const receipt = await send(s, "take", { index: s.index });
+    await send(s, "take", { index: s.index });
     if (current !== s) return;
-    if (receipt.index !== s.index || JSON.stringify(receipt.next) !== JSON.stringify(s.next))
-      throw Error("指令发生变化。");
     const tab = await focused();
     if (current !== s) return;
-    if (tab.id !== s.tab) throw Error("标签页已变化。");
+    if (tab.id !== s.tab || tab.windowId !== s.window || document.hidden || Date.now() >= s.deadline)
+      throw Error("标签页已变化或授权已到期。");
     const [result] = await chrome.scripting.executeScript({
       target: s.target,
       world: "ISOLATED",

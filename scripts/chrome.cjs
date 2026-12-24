@@ -31,9 +31,9 @@ async function attachPanel(context, worker) {
   );
   const { sessionId } = await dev.send("Target.attachToTarget", { targetId: target.targetId, flatten: false });
   let sequence = 0;
-  async function evaluate(expression) {
+  async function send(method, params) {
     const id = ++sequence;
-    const message = JSON.stringify({ id, method: "Runtime.evaluate", params: { expression, returnByValue: true } });
+    const message = JSON.stringify({ id, method, params });
     return new Promise((resolve, reject) => {
       const done = () => {
         clearTimeout(timeout);
@@ -49,7 +49,7 @@ async function attachPanel(context, worker) {
         if (data.id !== id) return;
         done();
         if (data.error || data.result.exceptionDetails) reject(Error("Side panel failed"));
-        else resolve(data.result.result.value);
+        else resolve(data.result.result?.value);
       };
       dev.on("Target.receivedMessageFromTarget", receive);
       dev.send("Target.sendMessageToTarget", { sessionId, message }).catch((err) => {
@@ -58,6 +58,7 @@ async function attachPanel(context, worker) {
       });
     });
   }
+  const evaluate = (expression) => send("Runtime.evaluate", { expression, returnByValue: true });
   return {
     state: () =>
       evaluate(`({
@@ -65,15 +66,31 @@ async function attachPanel(context, worker) {
       state:document.querySelector("#state").textContent, error:document.querySelector("#error").textContent,
       progress:document.querySelectorAll("#results article").length
     })`),
+    async syntheticClick(name) {
+      assert(["allow", "execute"].includes(name));
+      return evaluate('document.getElementById("' + name + '").click()');
+    },
     async click(name) {
       assert(["execute", "allow", "stop"].includes(name));
-      const ok = await evaluate(
-        '(()=>{const el=document.getElementById("' +
-          name +
-          '");' +
-          "if(!el.getClientRects().length || el.disabled)return false;el.click();return true;})()",
-      );
-      assert(ok, "button must be visible and enabled: " + name);
+      // Exercise the trusted input path on the test profile's own panel.
+      // A DOM .click() must never authorize an action.
+      // The side panel animates while opening. Wait for stable geometry
+      // before dispatch; never retry a real action after dispatch.
+      let last = "";
+      const pos = await until(async () => {
+        const point = await evaluate(
+          '(()=>{const el=document.getElementById("' + name + '");' +
+          "if(!el.getClientRects().length || el.disabled || document.hidden)return null;" +
+          "el.scrollIntoView({block:'center'});const b=el.getBoundingClientRect();" +
+          "const x=b.x+b.width/2,y=b.y+b.height/2;" +
+          "if(!el.contains(document.elementFromPoint(x,y)))return null;return {x,y};})()",
+        );
+        const key = JSON.stringify(point), stable = key === last;
+        last = key;
+        return stable && point;
+      }, "visible and enabled panel button " + name);
+      for (const type of ["mousePressed", "mouseReleased"])
+        await send("Input.dispatchMouseEvent", { type, ...pos, button: "left", clickCount: 1 });
     },
     detach: () => dev.detach(),
   };
@@ -143,6 +160,8 @@ async function main() {
       "covered",
       "ambiguous",
       "denied",
+      "label",
+      "command",
       "live-sample",
       "stop",
       "escape",
@@ -221,12 +240,20 @@ async function main() {
       } else {
         await until(async () => (await panel.state()).paired, "one-use pairing code");
         assert.equal((await panel.state()).origin, base);
+        if (scenario === "success") {
+          await panel.syntheticClick("allow");
+          assert((await panel.state()).paired);
+          assert.equal((await get()).browser.phase, "issued");
+        }
         await panel.click("allow");
         await until(async () => (await get()).browser?.phase === "active", "handshake");
         await until(async () => (await panel.state()).state.includes("已授权"), "step preview");
         if (scenario === "success") {
           await until(async () => (await badge()) === "进行中", "show active badge");
           assert(!(await target.locator("#latency").isVisible()));
+          await panel.syntheticClick("execute");
+          assert.equal((await panel.state()).progress, 0);
+          assert.equal((await get()).browser.in_flight, false);
           for (let i = 1; i <= 3; i++) {
             await panel.click("execute");
             await until(async () => (await panel.state()).progress === i, "observation " + i);
@@ -241,7 +268,7 @@ async function main() {
             ["inspect", "click", "focus"],
           );
           assert.equal(receipt[2].metrics.covered, 0);
-        } else if (["covered", "ambiguous", "denied"].includes(scenario)) {
+        } else if (["covered", "ambiguous", "denied", "label", "command"].includes(scenario)) {
           // The DOM can change between the plan preview and the human click.
           // Mutate only the test fixture. Even a confirmed action must be
           // declined when its target no longer has the reviewed properties.
@@ -257,6 +284,12 @@ async function main() {
               overlay.showModal();
             } else if (change === "ambiguous") {
               button.after(button.cloneNode(true));
+            } else if (change === "label") {
+              const label = document.createElement("label");
+              button.before(label);
+              label.append(button);
+            } else if (change === "command") {
+              button.setAttribute("commandfor", "sample");
             } else {
               // A button may be associated with a form elsewhere in the DOM.
               const form = document.body.appendChild(document.createElement("form"));
@@ -265,12 +298,13 @@ async function main() {
             }
           }, scenario);
           await panel.click("execute");
-          await until(async () => (await get()).next.reason === "browser_" + scenario, "reject " + scenario);
+          const code = ["label", "command"].includes(scenario) ? "denied" : scenario;
+          await until(async () => (await get()).next.reason === "browser_" + code, "reject " + scenario);
           const run = await get();
           const receipts = JSON.parse(run.task.steps[0].fact.values.observations);
           assert.equal(run.next.status, "review");
           assert.equal(receipts.length, 2);
-          assert.deepEqual(receipts[1], { op: "click", code: scenario, metrics: {} });
+          assert.deepEqual(receipts[1], { op: "click", code, metrics: {} });
           assert.equal(await target.locator("body").getAttribute("data-was-clicked"), null);
           assert(!(await target.locator("#latency").isVisible()));
         } else if (scenario === "live-sample") {

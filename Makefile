@@ -37,6 +37,7 @@ verify: check eval e2e
 
 # Optional browser smoke. See docs/browser.md for the isolated dev dependency.
 chrome: build
+	node scripts/tab-protocol.mjs
 	node scripts/chrome.cjs
 
 # Opt in separately to a disposable container or finite localhost load.

@@ -197,8 +197,9 @@ export async function probe(nonce, action) {
       !/^(显示延迟|查看详情|展开|收起|图表|概览|行情|明细|列表|历史记录|Overview|Chart|Details|Expand|Collapse|History|Markets)$/i.test(
         action.label,
       ) ||
-      !node.matches('button[type="button"],[role="tab"]') ||
-      node.closest("a,form,[disabled],[aria-disabled=true]") ||
+      !node.matches('button[type="button"],div[role="tab"],span[role="tab"],li[role="tab"]') ||
+      // A role alone does not neutralize a label, link or native command.
+      node.closest("a,label,summary,form,[inert],[disabled],[aria-disabled=true],[popovertarget],[command],[commandfor]") ||
       (node instanceof HTMLButtonElement && (node.form || node.type !== "button")) ||
       !valid()
     )
