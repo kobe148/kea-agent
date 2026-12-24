@@ -64,7 +64,7 @@ func (t mcpTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	if res.ContentLength > maxMCPBytes {
-		res.Body.Close()
+		_ = res.Body.Close() // keep the size violation as the primary error
 		return nil, agent.ErrLimit
 	}
 	res.Body = &limitedBody{ReadCloser: res.Body, left: maxMCPBytes}

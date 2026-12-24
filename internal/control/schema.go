@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/v2"
+	"errors"
 )
 
 // initialize makes the first checkpoint format upgrade atomic. Historical
@@ -62,12 +63,10 @@ func seedHeads(ctx context.Context, tx *sql.Tx) error {
 			var rec Record
 			var raw []byte
 			if err = rows.Scan(&rec.Seq, &rec.At, &rec.Attempt, &rec.Version, &raw); err != nil {
-				rows.Close()
-				return err
+				return errors.Join(err, rows.Close())
 			}
 			if rec.Seq != last+1 || json.Unmarshal(raw, &rec.Event) != nil {
-				rows.Close()
-				return ErrCorrupt
+				return errors.Join(ErrCorrupt, rows.Close())
 			}
 			last = rec.Seq
 			head = chain(head, id, rec, raw)

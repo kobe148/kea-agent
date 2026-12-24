@@ -102,7 +102,7 @@ func TestLifecycleHTTP(t *testing.T) {
 	// Subscribe before processing any tools. A buffered-only implementation
 	// deadlocks here and fails the client's timeout.
 	stream := x.do(t, loc+"/events", "", "1")
-	if stream.Header.Get("Content-Type") != "text/event-stream" {
+	if stream.Header.Get("Content-Type") != "text/event-stream" || stream.Header.Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(stream.Header.Get("Content-Security-Policy"), "default-src 'none'") {
 		t.Fatal("missing SSE content type")
 	}
 	for range 3 {

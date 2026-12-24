@@ -125,8 +125,7 @@ func OpenWithLimits(ctx context.Context, path string, a *Access, e agent.Engine,
 	}
 	db.SetMaxOpenConns(1)
 	if err = initialize(ctx, db); err != nil {
-		db.Close()
-		return nil, err
+		return nil, errors.Join(err, db.Close())
 	}
 	if e.Timeout <= 0 {
 		e.Timeout = 5 * time.Second

@@ -148,6 +148,13 @@ async function main() {
     const web = context.pages()[0];
     web.setDefaultTimeout(7500);
     await web.goto(base);
+    // Server text that looks like markup must remain a literal text node.
+    assert(await web.evaluate(async () => {
+      const { el } = await import("/ui.js");
+      const value = "<mark>example & detail</mark>";
+      const rendered = el("span", "receipt", value);
+      return rendered.textContent === value && rendered.childElementCount === 0;
+    }));
     const button = (name) => web.getByRole("button", { name, exact: true });
     await web.locator("#token").fill(token);
     await button("进入控制台").click();

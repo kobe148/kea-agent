@@ -187,7 +187,7 @@ func readTrace(ctx context.Context, tx *sql.Tx, r Run) (Trace, error) {
 			current.State = "committed"
 			current.End = rec.At
 			current = nil
-		default:
+		case "step.started", "plan.completed", "plan.failed", "tool.started", "tool.finished", "step.verified":
 			if current == nil || rec.Attempt != current.ID || ev.Step != current.Step {
 				return Trace{}, ErrCorrupt
 			}
@@ -195,6 +195,10 @@ func readTrace(ctx context.Context, tx *sql.Tx, r Run) (Trace, error) {
 			if err := tr.Meter.add(ev); err != nil {
 				return Trace{}, err
 			}
+		default:
+			// Only known event names may reach replay or an SSE event field,
+			// including interrupted steps that never produced a receipt.
+			return Trace{}, ErrCorrupt
 		}
 		if rec.Version != version || rec.Attempt != int64(len(tr.Spans)) {
 			return Trace{}, ErrCorrupt
@@ -269,8 +273,7 @@ func (s *Service) Metrics(ctx context.Context, p Principal) (Metrics, error) {
 		for rows.Next() {
 			var id string
 			if err := rows.Scan(&id); err != nil {
-				rows.Close()
-				return err
+				return errors.Join(err, rows.Close())
 			}
 			ids = append(ids, id)
 		}

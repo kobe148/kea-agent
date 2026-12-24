@@ -3,6 +3,7 @@
 package httpapi
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -116,7 +117,9 @@ func writeError(w http.ResponseWriter, err error) {
 }
 
 func reply(w http.ResponseWriter, status int, v any) {
-	b, err := json.Marshal(v)
+	// Keep structured fields as JSON even if a downstream client embeds
+	// a response in a page. The console still renders values as text.
+	b, err := json.Marshal(v, jsontext.EscapeForHTML(true))
 	if err != nil {
 		http.Error(w, "internal", 500)
 		return
@@ -283,7 +286,7 @@ func (a api) stream(w http.ResponseWriter, r *http.Request, p control.Principal)
 			return nil
 		}
 		for _, rec := range page {
-			data, err := json.Marshal(rec)
+			data, err := json.Marshal(rec, jsontext.EscapeForHTML(true))
 			if err != nil {
 				return nil
 			}

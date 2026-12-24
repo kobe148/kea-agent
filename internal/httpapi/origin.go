@@ -16,6 +16,10 @@ func listenerOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		// Static console routes replace this with their own restrictive
+		// asset policy. API responses never need frames or executable code.
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+		w.Header().Set("Referrer-Policy", "no-referrer")
 		addr, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
 		if !ok || !localHost(r.Host, addr) || r.URL.IsAbs() || !localOrigin(r) {
 			writeError(w, agent.ErrDenied)

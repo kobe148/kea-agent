@@ -37,7 +37,7 @@ func TestWorkflowControlAndArtifact(t *testing.T) {
 	}
 	response := site.do(t, path+"/artifact", "", "")
 	raw := check(t, response, 200)
-	if !strings.Contains(raw, "page_api_gap") || strings.Contains(raw, "order-42") || strings.Contains(raw, "do-not-export") ||
+	if response.Header.Get("Content-Type") != "application/json" || response.Header.Get("Content-Disposition") != `attachment; filename="kea-workflow.json"` || response.Header.Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(raw, "page_api_gap") || strings.Contains(raw, "order-42") || strings.Contains(raw, "do-not-export") ||
 		response.Header.Get("ETag") != fmt.Sprintf(`"%x"`, sha256.Sum256([]byte(raw))) ||
 		raw != check(t, site.do(t, path+"/artifact", "", ""), 200) {
 		t.Fatal(raw)
