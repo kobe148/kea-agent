@@ -7,18 +7,19 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
+
+from restart import HTTP
 
 
 def main():
     compare = sys.argv[4:] == ["--skill-check"]
-    if len(sys.argv) != 4 and not compare:
-        raise SystemExit("usage: local-model.py ./bin/kea /path/llama-server /path/model.gguf [--skill-check]")
+    bots = sys.argv[4:] == ["--bot-check"]
+    if len(sys.argv) != 4 and not (compare or bots):
+        raise SystemExit("usage: local-model.py ./bin/kea /path/llama-server /path/model.gguf [--skill-check | --bot-check]")
     kea, binary, model = (str(Path(x).resolve(strict=True)) for x in sys.argv[1:4])
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         address = "127.0.0.1:" + str(sock.getsockname()[1])
-    http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with tempfile.TemporaryDirectory(prefix="kea-model-") as work:
         cmd = [binary, "-m", model, "-a", "kea-local", "--host", "127.0.0.1",
                "--port", address.split(":")[1], "-c", "2048", "-t", "2",
@@ -31,7 +32,7 @@ def main():
                 if proc.poll() is not None:
                     raise SystemExit("local model process exited during startup")
                 try:
-                    with http.open("http://" + address + "/health", timeout=1) as r:
+                    with HTTP.open("http://" + address + "/health", timeout=1) as r:
                         if r.status == 200:
                             break
                 except OSError:
@@ -39,6 +40,10 @@ def main():
                 time.sleep(0.25)
             else:
                 raise SystemExit("model startup timeout")
+            if bots:
+                from bot_cost import compare as compare_cost
+                compare_cost(address)
+                return
             if compare:
                 # Only synthetic inputs are used. The Go test compares the real
                 # HTTP payload and model-reported usage at four catalog sizes.
