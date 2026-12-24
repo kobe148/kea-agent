@@ -12,9 +12,18 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 
 BIN = str(Path(sys.argv[1] if len(sys.argv) > 1 else "bin/kea").resolve())
-HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+# Fixture credentials are only for the original ephemeral service. Refuse
+# every redirect, including a second loopback port, and ignore global proxies.
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 
 
 def check(condition, message):
@@ -47,12 +56,15 @@ def server(directory, workers):
 
 
 def request(url, token, data=None, expected=200, **headers):
-    headers.update({"Authorization": "Bearer " + token,
-                    "Content-Type": "application/json"})
+    dest = urlsplit(url)
+    check(dest.scheme == "http" and dest.hostname == "127.0.0.1" and dest.port
+          and dest.username is None and not dest.fragment, "expected the local test service")
+    headers["Content-Type"] = "application/json"
     headers.setdefault("Idempotency-Key", "recovery-check")
     req = urllib.request.Request(
         url, None if data is None else json.dumps(data).encode(), headers
     )
+    req.add_unredirected_header("Authorization", "Bearer " + token)
     try:
         res = HTTP.open(req, timeout=15)
     except urllib.error.HTTPError as err:

@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import secrets
 import subprocess
 import tempfile
 import time
@@ -53,7 +54,7 @@ def main():
     # These variables belong only to the disposable service in this test.
     os.environ["KEA_CODEX_API_KEY"] = "LOCAL_CREDENTIAL_MARKER"
     os.environ["KEA_CLAUDE_API_KEY"] = "LOCAL_CREDENTIAL_MARKER"
-    os.environ["KEA_UNRELATED_SECRET"] = "PRIVATE_TEST_MARKER"
+    os.environ["KEA_UNRELATED_SECRET"] = secrets.token_urlsafe(32)
     with tempfile.TemporaryDirectory(prefix="kea-executors-") as tmp:
         directory = Path(tmp, "state")
         subprocess.run([BIN, "init", "-dir", directory], check=True)

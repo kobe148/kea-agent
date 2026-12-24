@@ -189,7 +189,7 @@ async function main() {
       await button("生成配对码").click();
       const id = (await (await created).json()).task.id;
       const get = async () => {
-        const response = await fetch(base + "/v1/runs/" + id, { headers: { Authorization: "Bearer " + token } });
+        const response = await fetch(base + "/v1/runs/" + id, { headers: { Authorization: "Bearer " + token }, redirect: "error" });
         assert.equal(response.status, 200);
         const text = await response.text();
         assert(!text.includes("synthetic-session") && !text.includes(token));
