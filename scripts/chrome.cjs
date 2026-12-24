@@ -184,6 +184,8 @@ async function main() {
         assert.equal(target.url(), base + "/browser-lab");
         // Reload only before pairing. A reload after the grant must stop it.
         const nav = await target.reload();
+        assert.equal(nav.status(), 200, "exercise must load before granting access");
+        assert.equal(await target.title(), "Kea · 标签页演练");
         assert((await nav.request().allHeaders()).cookie.includes("lab=synthetic-session"));
       }
       const panel = await attachPanel(context, worker);
@@ -282,8 +284,13 @@ async function main() {
           await target.evaluate(async () => {
             await new Promise((resolve) => setTimeout(resolve, 250));
             document.querySelector("main").append("synthetic update");
-            await fetch("/healthz");
-            await fetch("/not-found");
+            // Fetch resolves when headers arrive. Finish the response body
+            // so both requests have a resource timing entry in this window.
+            for (const [path, status] of [["/healthz", 204], ["/not-found", 404]]) {
+              const response = await fetch(path);
+              if (response.status !== status) throw Error("Unexpected fixture status");
+              await response.arrayBuffer();
+            }
           });
           await until(async () => (await get()).next.reason === "browser_http_errors", "live failed request");
           const [, sample] = JSON.parse((await get()).task.steps[0].fact.values.observations);

@@ -1,15 +1,12 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -25,6 +22,7 @@ import (
 	"github.com/kobe148/kea-agent/internal/control"
 	"github.com/kobe148/kea-agent/internal/httpapi"
 	"github.com/kobe148/kea-agent/internal/privatefs"
+	"github.com/kobe148/kea-agent/internal/strictjson"
 )
 
 const accessName = "access.local.json"
@@ -100,25 +98,10 @@ func readPrivate(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	if !presentValues(b) || json.Unmarshal(b, v, json.RejectUnknownMembers(true)) != nil {
+	if !strictjson.Decode(b, v) {
 		return agent.ErrPolicy
 	}
 	return nil
-}
-
-// Reject null at every nesting level. An explicit null model or source
-// would otherwise be indistinguishable from an absent optional field.
-func presentValues(data []byte) bool {
-	dec := jsontext.NewDecoder(bytes.NewReader(data))
-	for {
-		tok, err := dec.ReadToken()
-		if err == io.EOF {
-			return true
-		}
-		if err != nil || tok.Kind() == 'n' {
-			return false
-		}
-	}
 }
 
 func loadAccess(dir string, a *control.Access) error {

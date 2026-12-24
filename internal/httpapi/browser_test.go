@@ -20,7 +20,7 @@ func TestBrowserNoAmbientAuthorization(t *testing.T) {
 		{"https://app.example", "KeaTab " + x.token, "{}", 403},
 		{ext + "/", "KeaTab " + x.token, "{}", 403},
 		{ext, "Bearer " + x.token, "{}", 403},
-		{ext, "KeaTab " + x.token, "{}", 403},
+		{ext, "KeaTab " + x.token, `{"site":"local-tab"}`, 403},
 		{ext, "KeaTab " + rand.Text(), `{"site":"local-tab","script":"bad"}`, 400},
 		{ext, "KeaTab " + rand.Text(), `{"site":"local-tab","site":"second.example"}`, 400},
 	} {

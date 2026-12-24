@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"github.com/kobe148/kea-agent/agent"
 	"github.com/kobe148/kea-agent/internal/console"
 	"github.com/kobe148/kea-agent/internal/control"
+	"github.com/kobe148/kea-agent/internal/strictjson"
 )
 
 type api struct {
@@ -50,13 +52,11 @@ func Handler(s *control.Service, access *control.Access) http.Handler {
 	mux.HandleFunc("POST /v1/runs/{id}/input", a.auth(a.amend))
 	mux.HandleFunc("POST /v1/runs/{id}/cancel", a.auth(a.cancel))
 	mux.HandleFunc("GET /v1/runs/{id}/events", a.auth(a.stream))
-	return mux
+	return listenerOnly(mux)
 }
 
 func (a api) auth(next endpoint) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
 		values := r.Header.Values("Authorization")
 		if len(values) != 1 || !strings.HasPrefix(values[0], "Bearer ") {
 			unauthorized(w)
@@ -125,7 +125,8 @@ func decode(w http.ResponseWriter, r *http.Request, v any) error {
 	// v2 rejects duplicate keys and trailing JSON. Unknown fields include
 	// attempts to inject a tenant, executor, tool name or arbitrary endpoint.
 	body := http.MaxBytesReader(w, r.Body, 16<<10)
-	if err = json.UnmarshalRead(body, v, json.RejectUnknownMembers(true)); err != nil {
+	data, err := io.ReadAll(body)
+	if err != nil || !strictjson.Decode(data, v) {
 		return agent.ErrInput
 	}
 	return nil
