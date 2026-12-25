@@ -27,6 +27,7 @@ eval: build
 	./bin/kea eval -reverse
 
 e2e: build
+	$(PYTHON) -B scripts/checks.py ./bin/kea
 	$(PYTHON) -B scripts/scenarios.py ./bin/kea
 	$(PYTHON) -B scripts/tenants.py ./bin/kea
 	$(PYTHON) -B scripts/restart.py ./bin/kea
