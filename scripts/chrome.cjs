@@ -1,6 +1,10 @@
 // Optional developer test for the unpacked extension and the embedded UI.
 // A private, disposable Chrome for Testing profile never touches an
 // existing Chrome installation. Only the localhost demo page has access.
+if (process.argv.length !== 3 || process.argv[2] !== "--isolated-browser") {
+  console.error("No browser started. Standalone browser tests require explicit opt-in.");
+  process.exit(2);
+}
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
