@@ -56,6 +56,7 @@ Open the [local console](http://127.0.0.1:8090/) and select `var-ui/owner.token`
 ![Kea workflow console](docs/assets/console.png)
 
 - [Workflows](docs/workflows.md) support dependencies, parallel checks, pause, resume, cancellation and independent approval. Run `./bin/kea workflow -example gap` offline to see four blocked checks and one independent latency check.
+- [Offline checks](docs/checks.md) compare paired PC samples and check required Go packages. These commands never start a browser or call a model.
 - [Chrome](docs/browser.md) opens a dedicated window with a green **Kea 排查** tab group. Install the unpacked extension and explicitly authorize a single document in the active Chrome profile. Each action requires confirmation.
 - [Skill discovery](docs/skills.md) runs locally. Use `./bin/kea skills -show browser` to inspect one manifest. The planner gets only the selected role and allowed actions with bounded context.
 - [External reviews](docs/executors.md) are off by default. An operator can authorize one pinned Go file for one trusted CLI. This can send source to a provider and incur charges. Offline container checks run separately.

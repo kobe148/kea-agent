@@ -94,6 +94,10 @@ make build
 
 ## 可复现的自动验收
 
+默认只通过已连接的扩展使用当前 Chrome，缺少连接、站点授权或目标页时停止。不要自行启用调试端口、复制个人资料、重启浏览器或改走独立浏览器。只验证协议可运行 `node scripts/tab-protocol.mjs`，核对已导出的 PC 样本见[离线检查](checks.md)。
+
+下面的命令会启动**独立的测试浏览器**，仅供明确选择这种测试的开发者使用。默认 `make chrome` 和 `make pc-check` 拒绝启动，单独导出环境变量也不会放行。
+
 基础服务不依赖 Node。开发测试使用 Playwright 和独立 Chrome for Testing。示例把依赖装进临时目录，不读取日常浏览器资料。
 
 ```sh
@@ -101,7 +105,7 @@ tools_dir="$(mktemp -d)"
 npm install --prefix "$tools_dir" playwright@1.66.1
 export PLAYWRIGHT_BROWSERS_PATH="$tools_dir/browsers"
 "$tools_dir/node_modules/.bin/playwright" install --no-shell chromium
-NODE_PATH="$tools_dir/node_modules" make chrome
+NODE_PATH="$tools_dir/node_modules" make chrome ISOLATED_BROWSER=1
 ```
 
 [浏览器测试](../scripts/chrome.cjs) 覆盖独立普通窗口、绿色分组、侧栏、合成会话继承、确认点击后定位、资源缓冲受限时仍捕获 404、显式停止、Esc、换标签、刷新、采样中止和未授权站点。另外覆盖配对到期时清除角标，以及用户确认后目标被遮挡、出现同名控件、按钮关联外部表单、嵌在标签内或变成命令按钮时拒绝点击。测试只在本机演练页完成授权，并验证合成 HTTPS 站点仍无读取权限。真实用户个人资料、企业 SSO 和真实页面的手动授权需要单独验收。
