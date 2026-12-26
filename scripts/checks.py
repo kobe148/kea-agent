@@ -1,7 +1,9 @@
 """Finite CLI acceptance cases. Only synthetic inputs and a local Kea binary."""
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -31,7 +33,29 @@ def expect(binary, args, data, reason, ok=False):
     return report
 
 
+def check_browser_defaults():
+    """Inspect plans only. Never run an opt-in browser command to test its guard."""
+    root = Path(__file__).resolve().parents[1]
+    launcher = (root / "Kea.command").read_text(encoding="utf-8")
+    if re.search(r"(?m)^\s*(?:/usr/bin/)?(?:open|osascript)\s", launcher):
+        raise RuntimeError("the Finder launcher must leave the browser alone")
+
+    # GNU Make can report assignments inherited via MAKEFLAGS as command-line
+    # input. The old goal names must remain inert even under that condition.
+    env = {"PATH": os.environ["PATH"], "MAKEFLAGS": "ISOLATED_BROWSER=1"}
+    for target in ("chrome", "pc-check", "verify"):
+        plan = subprocess.run(
+            ["make", "-n", target, "SHELL=/usr/bin/false"],
+            cwd=root, env=env, capture_output=True, check=True, text=True, timeout=5,
+        ).stdout
+        if any(marker in plan for marker in ("isolated-browser", "chrome.cjs", "pc-replay.cjs", "pc_e2e")):
+            raise RuntimeError(f"{target} would invoke a standalone browser")
+        if target != "verify" and "exit 2" not in plan:
+            raise RuntimeError(f"{target} must explicitly refuse browser startup")
+
+
 def main(binary):
+    check_browser_defaults()
     ws = ["ws", "-series", "ticker-v1", "-count", "20", "-p95-ms", "30", "-gain-ms", "20"]
     data = sample()
 

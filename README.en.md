@@ -44,7 +44,7 @@ go build -o bin/kea ./cmd/kea
 
 ## Open the task console
 
-After building, double-click [Kea.command](Kea.command) on macOS or run the following commands. Skip initialization if the launcher has already created the private directory.
+After building, double-click [Kea.command](Kea.command) on macOS or run the following commands. The launcher prints the console address and leaves your browser untouched. Skip initialization if the launcher has already created the private directory.
 
 ```sh
 ./bin/kea init -dir var-ui -workflow-examples

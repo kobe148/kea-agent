@@ -6,7 +6,7 @@
 
 ## 本地检查
 
-需要 Go 1.27.5、可运行 race detector 的工具链及 Python 3.10+。命令在仓库根目录运行。`make test` 只跑 Go 测试。`make verify` 会检查格式、依赖、vet、竞态、两组各 46 条的离线评测和九个独立进程演练，默认不使用外部模型、生产系统或 Docker。`make redis`、`make load`、[`make chrome`](docs/browser.md) 和 [`make sandbox`](docs/executors.md) 单独触发，运行前阅读脚本与资源限制。日常只用已连接扩展。仅当用户明确要求独立浏览器演练时，在本次 make 命令中显式指定 `ISOLATED_BROWSER=1`。测试只用临时资料和演练页。外部 CLI 默认用本机替身。
+需要 Go 1.27.5、可运行 race detector 的工具链及 Python 3.10+。命令在仓库根目录运行。`make test` 只跑 Go 测试。`make verify` 会检查格式、依赖、vet、竞态、两组各 46 条的离线评测和九个独立进程演练，默认不使用外部模型、生产系统或 Docker。`make redis`、`make load`、[独立浏览器演练](docs/browser.md) 和 [`make sandbox`](docs/executors.md) 单独触发，运行前阅读脚本与资源限制。日常只用已连接扩展。仅当用户明确要求独立浏览器演练时，选择 `make chrome-isolated` 或 `make pc-check-isolated`。测试只用临时资料和演练页。外部 CLI 默认用本机替身。
 
 安全复核先读 [安全边界](SECURITY.md)。`make security` 检查本机 Git 历史和已提交的 HEAD，不会提交或推送更改。对比工作区与 HEAD，尤其是尚未提交的修改和新文件。普通 Go 测试只覆盖 Makefile 中的 `SOURCES`，新增源码根目录要补入清单。私有数据应放在源码树外。
 

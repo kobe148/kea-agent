@@ -18,7 +18,7 @@ cd kea-agent
 go build -trimpath -o bin/kea ./cmd/kea
 ```
 
-**macOS** 可以直接双击 [Kea.command](Kea.command)，首次启动自动创建私有的 `var-ui` 目录。也可在终端用下列命令启动，已有目录时跳过第一行。
+**macOS** 可以直接双击 [Kea.command](Kea.command)，首次启动自动创建私有的 `var-ui` 目录。启动器只显示控制台地址，浏览器保持原状。也可在终端用下列命令启动，已有目录时跳过第一行。
 
 ```sh
 ./bin/kea init -dir var-ui -workflow-examples

@@ -67,7 +67,7 @@ python3 -B scripts/checks.py ./bin/kea
 
 日常用已授权的 [Chrome 扩展](browser.md) 检查目标站点。扩展断开就停止页面操作。它目前只提供有限观测，**没有**导出这套逐消息样本的能力。业务页面需要自己的埋点和脱敏导出。
 
-只有明确需要独立测试浏览器时才准备 [开发依赖](browser.md#可复现的自动验收)，在单次 make 命令中指定 `ISOLATED_BROWSER=1` 和 `pc-check` 目标。[测试服务](../cmd/kea/pc_e2e_test.go) 只监听回环。[页面探针](../scripts/pc-replay.cjs) 顺序做三次各 40 条的回放。测量从浏览器发送请求到 DOM 写入后下一个动画回调的时间，包含回环网络和调度等待，不能证明屏幕像素已经呈现。
+只有明确需要独立测试浏览器时才准备 [开发依赖](browser.md#可复现的自动验收)，单独执行 `make pc-check-isolated`。旧入口 `make pc-check` 即使继承父进程的启动参数也会拒绝执行。[测试服务](../cmd/kea/pc_e2e_test.go) 只监听回环。[页面探针](../scripts/pc-replay.cjs) 顺序做三次各 40 条的回放。测量从浏览器发送请求到 DOM 写入后下一个动画回调的时间，包含回环网络和调度等待，不能证明屏幕像素已经呈现。
 
 1. 基线人为多等待 50 ms。
 2. 故意漏掉第 7 条显示更新，末帧仍然正确。预期 `display_mismatch`。

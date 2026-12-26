@@ -7,7 +7,7 @@ PARALLEL ?= 4
 SOURCES := agent adapters cmd docs/assets gateway internal perp sandbox skills
 PACKAGES := $(addprefix ./,$(addsuffix /...,$(SOURCES)))
 
-.PHONY: build test check eval e2e verify redis load sandbox chrome pc-check security
+.PHONY: build test check eval e2e verify redis load sandbox chrome pc-check security chrome-isolated pc-check-isolated
 
 build:
 	$(GO) build -p $(PARALLEL) -trimpath -o bin/kea ./cmd/kea
@@ -43,21 +43,20 @@ verify: check eval e2e
 security:
 	sh scripts/security.sh
 
-# Keep the switch invocation-scoped. An exported environment variable must
-# never turn an ordinary developer command into a browser launch.
-ifeq ($(origin ISOLATED_BROWSER):$(ISOLATED_BROWSER),command line:1)
-chrome: build
+# Variable assignments in a parent's MAKEFLAGS look like command-line
+# arguments to GNU Make. Never use those variables as launch consent.
+chrome pc-check:
+	@echo "No browser started. Use the connected extension or run 'make verify' offline. See docs/browser.md." >&2
+	@exit 2
+
+# Standalone browser tests require selecting a separate, explicit goal.
+chrome-isolated: build
 	node scripts/tab-protocol.mjs
 	node scripts/chrome.cjs --isolated-browser
 
 # Opt-in Go WebSocket server and isolated headless browser. See docs/checks.md.
-pc-check: build
+pc-check-isolated: build
 	$(GO) test -p 1 -count=1 -tags=pc_e2e -run '^TestPCReplay$$' -v ./cmd/kea -args -isolated-browser
-else
-chrome pc-check:
-	@echo "No browser started. Use the connected extension or run 'make verify' offline. See docs/browser.md." >&2
-	@exit 2
-endif
 
 # Opt in separately to a disposable container or finite localhost load.
 sandbox:
